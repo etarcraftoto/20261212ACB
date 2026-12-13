@@ -1,1669 +1,505 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>低壓系統保護協調曲線（TCC）精確分析與模擬器</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
-  <style>
-    body {
-      font-family: 'Inter', 'Noto Sans TC', sans-serif;
-      background-color: #f1f5f9;
-      color: #0f172a;
-    }
-    .font-mono-num {
-      font-family: 'JetBrains Mono', monospace;
-    }
-    /* Custom scrollbar */
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    ::-webkit-scrollbar-track {
-      background: #e2e8f0;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #94a3b8;
-      border-radius: 3px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: #64748b;
-    }
-    /* Fault current slider styling */
-    input[type=range] {
-      -webkit-appearance: none;
-      background: transparent;
-    }
-    input[type=range]::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      height: 18px;
-      width: 18px;
-      border-radius: 50%;
-      background: #dc2626;
-      cursor: pointer;
-      margin-top: -7px;
-      box-shadow: 0 2px 6px rgba(220, 38, 38, 0.45);
-      border: 2px solid #ffffff;
-    }
-    input[type=range]::-webkit-slider-runnable-track {
-      width: 100%;
-      height: 5px;
-      cursor: pointer;
-      background: #cbd5e1;
-      border-radius: 3px;
-    }
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>低壓保護協調曲線 (TCC) 與 CO / LCO 模擬器</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body{font-family:'Inter','Noto Sans TC',sans-serif;background:#f1f5f9;color:#0f172a}
+  canvas{touch-action:none;user-select:none}
+  .card{background:#fff;border:1px solid #e2e8f0;border-radius:.75rem;box-shadow:0 1px 3px rgba(15,23,42,.05)}
+  .b-co{background:#ecfdf5;color:#047857;border:1px solid #a7f3d0}
+  .b-lco{background:#fffbeb;color:#b45309;border:1px solid #fde68a}
+  select{width:100%;border:1px solid #cbd5e1;border-radius:.25rem;padding:.25rem .5rem;background:#fff;font-size:12px}
+  label.l{display:block;font-size:11px;font-weight:600;color:#475569;margin-bottom:2px}
+</style>
 </head>
-<body class="min-h-screen flex flex-col overflow-x-hidden">
+<body class="min-h-screen flex flex-col">
 
-  <!-- 頂部標題與全域控制列 -->
-  <header class="bg-white border-b border-slate-200 px-4 py-3 shadow-sm sticky top-0 z-30">
-    <div class="max-w-[1680px] mx-auto flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-      <!-- 標題區 -->
-      <div class="flex items-start sm:items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center shadow-md shrink-0">
-          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
-          </svg>
-        </div>
-        <div>
-          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900">
-            低壓系統保護協調曲線（TCC）精確分析與模擬器
-          </h1>
-          <p class="text-xs text-slate-500 mt-0.5">
-            依據 Siemens FD-Frame (W1003611)、Mitsubishi AE-SW (ib63366g2212_e)、Siemens 3WN1 (3WN1_3WS_Manual) 原廠手冊建立
-          </p>
-        </div>
+<header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+  <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+    <div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="px-2 py-0.5 text-xs font-bold rounded bg-sky-600 text-white">440V 3Φ 60Hz</span>
+        <h1 class="text-lg sm:text-xl font-bold">低壓配電系統保護協調曲線 (TCC) 與 CO / LCO 模擬器</h1>
       </div>
-
-      <!-- 全域控制項：CO/LCO 模式 + 三組預設 + 匯出PNG -->
+      <p class="text-xs text-slate-500 mt-0.5">
+        依 HFXD63B225、AE1600-SW (WS1) 手冊錨點與公差近似建模。
+        <strong class="text-rose-600">僅供概略協調檢討,正式協調請以原廠 TCC 圖與廠商軟體為準。</strong>
+        4000A (3WN1) 參數尚未對照原手冊。
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="p1" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700">1. 載入最新指定設定</button>
+      <button id="p2" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 border border-slate-300 hover:bg-slate-200">2. 現場原始旋鈕值</button>
+      <button id="p3" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100">3. 建議安全協調值</button>
+      <button id="btnPng" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 text-white hover:bg-slate-900">匯出 PNG</button>
+    </div>
+  </div>
+  <div class="bg-slate-50 border-t border-slate-200">
+    <div class="max-w-[1600px] mx-auto px-4 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
       <div class="flex flex-wrap items-center gap-2">
-        <!-- CO / LCO 運轉狀態切換 -->
-        <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200" role="group" aria-label="CO / LCO 模式切換">
-          <button id="btnModeCO" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-blue-600 text-white shadow-sm">
-            CO（閉合運轉中故障）
-          </button>
-          <button id="btnModeLCO" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900">
-            LCO（投入瞬間遇短路）
-          </button>
-        </div>
-
-        <div class="h-6 w-px bg-slate-200 hidden sm:block"></div>
-
-        <!-- 三組一鍵預設按鈕 -->
-        <button id="btnPresetNew" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition flex items-center gap-1.5">
-          <span class="w-2 h-2 rounded-full bg-indigo-600"></span>
-          載入最新指定參數
-        </button>
-        <button id="btnPresetField" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition flex items-center gap-1.5">
-          <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-          載入現場原始旋鈕值
-        </button>
-        <button id="btnPresetBest" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition flex items-center gap-1.5">
-          <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
-          載入建議最佳協調參數
-        </button>
-
-        <!-- 匯出高解析 PNG -->
-        <button id="btnExportPNG" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-white hover:bg-slate-700 transition flex items-center gap-1.5 shadow-sm">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
-          </svg>
-          匯出高解析 PNG 圖檔
-        </button>
+        <span class="text-xs font-bold text-slate-700 mr-1">CO / LCO 情境：</span>
+        <button data-s="ALL_CO" class="sb">(A) 全線運轉中短路 (全 CO)</button>
+        <button data-s="SC225_LCO" class="sb">(B) 225A 投入遇短路</button>
+        <button data-s="P1600_LCO" class="sb">(C) 1600A 無控制電源 / 冷啟動 (+20ms)</button>
+        <button data-s="M4000_LCO" class="sb">(D) 4000A 投入遇短路 (待核對)</button>
+      </div>
+      <div class="text-xs px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span><span id="scDesc"></span>
       </div>
     </div>
-  </header>
-
-  <!-- 主工作區：左側 65% 圖表與儀表板 + 右側 35% 參數控制面板 -->
-  <div class="flex-1 max-w-[1680px] w-full mx-auto p-3 sm:p-4 flex flex-col lg:flex-row gap-4">
-    
-    <!-- 左側主區域 (65%) -->
-    <main class="w-full lg:w-[65%] flex flex-col gap-3 min-w-0">
-      
-      <!-- 雙對數 TCC 協調曲線圖卡片 -->
-      <div class="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 shadow-sm flex flex-col">
-        <!-- 圖例與顯示勾選列 -->
-        <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2 border-b border-slate-100 text-xs">
-          <div class="flex flex-wrap items-center gap-3">
-            <label class="flex items-center gap-1.5 cursor-pointer select-none font-semibold text-blue-700">
-              <input type="checkbox" id="chkB1" checked class="rounded border-slate-300 text-blue-600 focus:ring-0">
-              <span class="w-3.5 h-2 bg-blue-500/30 border border-blue-600 inline-block rounded-sm"></span>
-              <span>① 225A Siemens HFXD63B225</span>
-            </label>
-            <label class="flex items-center gap-1.5 cursor-pointer select-none font-semibold text-orange-700">
-              <input type="checkbox" id="chkB2" checked class="rounded border-slate-300 text-orange-600 focus:ring-0">
-              <span class="w-3.5 h-2 bg-orange-500/30 border border-orange-600 inline-block rounded-sm"></span>
-              <span>② 1600A Mitsubishi AE1600-SW</span>
-            </label>
-            <label class="flex items-center gap-1.5 cursor-pointer select-none font-semibold text-emerald-700">
-              <input type="checkbox" id="chkB3" checked class="rounded border-slate-300 text-emerald-600 focus:ring-0">
-              <span class="w-3.5 h-2 bg-emerald-500/30 border border-emerald-600 inline-block rounded-sm"></span>
-              <span>③ 4000A Siemens 3WN1871</span>
-            </label>
-            <label class="flex items-center gap-1.5 cursor-pointer select-none font-semibold text-purple-700">
-              <input type="checkbox" id="chkIg" checked class="rounded border-slate-300 text-purple-600 focus:ring-0">
-              <span class="w-3.5 h-0.5 border-t-2 border-dashed border-purple-600 inline-block"></span>
-              <span>4000A 接地 Ig/tg</span>
-            </label>
-          </div>
-
-          <div id="modeIndicatorTag" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-            目前模式：CO（標準閉合狀態）
-          </div>
-        </div>
-
-        <!-- 響應式 Canvas 容器 -->
-        <div id="canvasWrapper" class="relative w-full h-[460px] sm:h-[520px] lg:h-[540px] select-none cursor-crosshair">
-          <canvas id="tccCanvas" class="w-full h-full block rounded-lg border border-slate-200"></canvas>
-
-          <!-- 滑鼠懸停十字準線即時讀數浮動框 -->
-          <div id="hoverTooltip" class="hidden pointer-events-none absolute z-20 bg-slate-900/95 text-white border border-slate-700 rounded-xl px-3 py-2.5 text-xs shadow-xl backdrop-blur-sm min-w-[235px]">
-            <div class="flex justify-between items-center border-b border-slate-700 pb-1.5 mb-1.5">
-              <span class="text-slate-400">游標座標：</span>
-              <span id="ttCoords" class="font-mono-num font-bold text-amber-300">15,000 A @ 0.100 s</span>
-            </div>
-            <div class="space-y-1 font-mono-num text-[11px]">
-              <div class="flex justify-between gap-3 text-sky-300">
-                <span>① 225A MCCB:</span>
-                <span id="ttB1">-</span>
-              </div>
-              <div class="flex justify-between gap-3 text-orange-300">
-                <span>② 1600A ACB:</span>
-                <span id="ttB2">-</span>
-              </div>
-              <div class="flex justify-between gap-3 text-emerald-300">
-                <span>③ 4000A ACB:</span>
-                <span id="ttB3">-</span>
-              </div>
-              <div class="flex justify-between gap-3 text-purple-300">
-                <span>③ 4000A 接地:</span>
-                <span id="ttIg">-</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 故障電流互動控制滑桿與數值輸入列 -->
-        <div class="mt-3 pt-3 border-t border-slate-100">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-red-100 text-red-700 border border-red-200">故障電流模擬標線</span>
-              <label for="faultInput" class="text-xs font-semibold text-slate-700">If (A)：</label>
-              <input type="number" id="faultInput" min="500" max="65000" step="100" value="15000"
-                class="w-28 font-mono-num text-sm font-bold text-red-700 bg-red-50/60 border border-red-300 rounded-lg px-2 py-1 focus:outline-none focus:border-red-500" />
-              <span id="faultKAtext" class="font-mono-num text-xs font-semibold text-slate-500">(15.00 kA)</span>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-1.5 text-xs">
-              <span class="text-slate-400 text-[11px] mr-1">快速測試點：</span>
-              <button type="button" class="fault-quick-btn px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono-num font-medium" data-val="1200">1.2kA</button>
-              <button type="button" class="fault-quick-btn px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono-num font-medium" data-val="6000">6kA</button>
-              <button type="button" class="fault-quick-btn px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono-num font-medium" data-val="12000">12kA</button>
-              <button type="button" class="fault-quick-btn px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono-num font-medium" data-val="15000">15kA</button>
-              <button type="button" class="fault-quick-btn px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono-num font-medium" data-val="25000">25kA</button>
-              <button type="button" class="fault-quick-btn px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono-num font-medium" data-val="45000">45kA</button>
-            </div>
-          </div>
-
-          <!-- 對數滑桿 (log10(500)=2.69897 ~ log10(65000)=4.81291) -->
-          <div class="px-1">
-            <input type="range" id="faultSlider" min="2.69897" max="4.81291" step="0.002" value="4.17609" class="w-full" />
-            <div class="flex justify-between text-[10px] font-mono-num text-slate-400 mt-0.5">
-              <span>500 A</span>
-              <span>1 kA</span>
-              <span>2.5 kA</span>
-              <span>5 kA</span>
-              <span>10 kA</span>
-              <span>20 kA</span>
-              <span>40 kA</span>
-              <span>65 kA</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 故障電流即時判讀儀表板 -->
-      <div class="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-red-600"></span>
-            故障電流即時判讀儀表板（<span id="dashFaultLabel" class="font-mono-num text-red-600">If = 15,000 A</span> ｜ <span id="dashModeLabel" class="text-blue-700">CO 模式</span>）
-          </h2>
-          <span class="text-[11px] text-slate-500">顯示區間：[下界：最小動作時間] ～ [上界：最大總清除時間含滅弧]</span>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
-          <!-- 開關 1 判讀 -->
-          <div class="rounded-xl border border-blue-200 bg-blue-50/40 p-3">
-            <div class="flex items-center justify-between mb-1">
-              <span class="text-xs font-bold text-blue-800">① SC盤 225A MCCB</span>
-              <span id="d1Zone" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">瞬時磁跳脫</span>
-            </div>
-            <div id="d1Band" class="font-mono-num text-sm font-bold text-slate-900 mt-1">0.005 s ～ 0.007 s</div>
-            <div id="d1Note" class="text-[11px] text-slate-600 mt-1">480V/440V 限流總清除帶 (5～7 ms)</div>
-          </div>
-
-          <!-- 開關 2 判讀 -->
-          <div class="rounded-xl border border-orange-200 bg-orange-50/40 p-3">
-            <div class="flex items-center justify-between mb-1">
-              <span class="text-xs font-bold text-orange-800">② 1F 1600A ACB (WS1)</span>
-              <span id="d2Zone" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-800">長延時區</span>
-            </div>
-            <div id="d2Band" class="font-mono-num text-sm font-bold text-slate-900 mt-1">5.40 s ～ 8.15 s</div>
-            <div id="d2Note" class="text-[11px] text-slate-600 mt-1">尚未達 Isd (16,000A) 短延時門檻</div>
-          </div>
-
-          <!-- 開關 3 判讀 -->
-          <div class="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
-            <div class="flex items-center justify-between mb-1">
-              <span class="text-xs font-bold text-emerald-800">③ B1 4000A ACB (3WN1)</span>
-              <span id="d3Zone" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">短延時湧流帶</span>
-            </div>
-            <div id="d3Band" class="font-mono-num text-sm font-bold text-slate-900 mt-1">0.030 s ～ 0.065 s</div>
-            <div id="d3Note" class="text-[11px] text-slate-600 mt-1">Id = 9,600A / td = 10ms (+15ms弧光)</div>
-          </div>
-        </div>
-
-        <!-- 協調級差 (Coordination Margin Δt) 自動診斷橫幅 -->
-        <div id="diagBanner" class="rounded-xl border border-rose-300 bg-rose-50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div class="flex items-start gap-2.5">
-            <span id="diagIcon" class="text-lg leading-none mt-0.5">🚨</span>
-            <div>
-              <div id="diagTitle" class="text-xs font-bold text-rose-900">
-                協調級差診斷：1600A 與 4000A 發生嚴重時間倒掛（Δt = -8,085 ms）
-              </div>
-              <p id="diagDesc" class="text-xs text-rose-800 mt-0.5 leading-relaxed">
-                在 15,000 A 下，若 225A 未成功啟斷，4000A（30～65 ms）遠快於 1600A（5.40～8.15 s），4000A 必然越級跳脫！
-              </p>
-            </div>
-          </div>
-          <div class="shrink-0 text-right font-mono-num">
-            <div class="text-[10px] text-slate-500">1600A上界 ↔ 4000A下界</div>
-            <div id="diagMarginBadge" class="text-sm font-bold text-rose-700">Δt = -8,085 ms</div>
-          </div>
-        </div>
-      </div>
-
-    </main>
-
-    <!-- 右側參數調整控制面板 (35%) -->
-    <aside class="w-full lg:w-[35%] flex flex-col gap-3">
-      
-      <!-- 卡片 1：SC盤主開關 — Siemens HFXD63B225 (225AT) -->
-      <section class="bg-white border border-blue-200 rounded-xl p-3.5 shadow-sm">
-        <div class="flex items-center justify-between border-b border-slate-100 pb-2 mb-2.5">
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="w-3 h-3 rounded-full bg-blue-600"></span>
-              <h2 class="text-sm font-bold text-slate-900">1. SC盤主開關 — Siemens HFXD63B225</h2>
-            </div>
-            <p class="text-[11px] text-slate-500 mt-0.5">FD-Frame 熱動固定 225AT / 磁跳脫可調 (1100-2500A, 65kA@480V)</p>
-          </div>
-          <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-mono-num text-xs font-bold border border-blue-200">225 AT</span>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-          <div>
-            <label for="b1MagDial" class="block font-semibold text-slate-700 mb-1">瞬時磁跳脫旋鈕 (Magnetic Adj.)</label>
-            <select id="b1MagDial" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-mono-num font-semibold text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none">
-              <option value="LO" selected>LO (1,100 A)</option>
-              <option value="2">刻度 2 (1,300 A)</option>
-              <option value="3">刻度 3 (1,500 A)</option>
-              <option value="4">刻度 4 (1,700 A)</option>
-              <option value="5">刻度 5 (1,900 A)</option>
-              <option value="6">刻度 6 (2,100 A)</option>
-              <option value="7">刻度 7 (2,300 A)</option>
-              <option value="HI">HI (2,500 A)</option>
-            </select>
-          </div>
-
-          <div class="bg-blue-50/70 border border-blue-100 rounded-lg p-2 flex flex-col justify-center">
-            <div class="text-[11px] text-slate-500">UL 489 不對稱公差帶 (-20% ~ +30%)</div>
-            <div id="b1CalcReadout" class="font-mono-num text-xs font-bold text-blue-800 mt-0.5">
-              880 A ～ 1,430 A (中心 1,100 A)
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 卡片 2：1樓總開關 P1-2 — Mitsubishi AE1600-SW (TYPE WS1, 1600AT) -->
-      <section class="bg-white border border-orange-200 rounded-xl p-3.5 shadow-sm">
-        <div class="flex items-center justify-between border-b border-slate-100 pb-2 mb-2.5">
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="w-3 h-3 rounded-full bg-orange-600"></span>
-              <h2 class="text-sm font-bold text-slate-900">2. 1樓總開關 P1-2 — Mitsubishi AE1600-SW</h2>
-            </div>
-            <p class="text-[11px] text-slate-500 mt-0.5">電子式電驛 TYPE WS1 (In = 1600A, 65kA, 無接地模組)</p>
-          </div>
-          <span class="px-2 py-0.5 rounded bg-orange-50 text-orange-700 font-mono-num text-xs font-bold border border-orange-200">1600 AT</span>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2.5 text-xs">
-          <!-- Ir -->
-          <div>
-            <label for="b2Ir" class="block font-semibold text-slate-700 mb-1">基準電流 Ir (× In)</label>
-            <select id="b2Ir" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 font-mono-num font-semibold text-slate-800 focus:border-orange-500 focus:bg-white focus:outline-none">
-              <option value="0.5">0.50 × In</option>
-              <option value="0.55">0.55 × In</option>
-              <option value="0.6">0.60 × In</option>
-              <option value="0.65">0.65 × In</option>
-              <option value="0.7">0.70 × In</option>
-              <option value="0.75">0.75 × In</option>
-              <option value="0.8">0.80 × In</option>
-              <option value="0.85">0.85 × In</option>
-              <option value="0.9">0.90 × In</option>
-              <option value="0.95">0.95 × In</option>
-              <option value="1.0" selected>1.00 × In</option>
-            </select>
-          </div>
-
-          <!-- Iu -->
-          <div>
-            <label for="b2Iu" class="block font-semibold text-slate-700 mb-1">連續電流 Iu (× Ir)</label>
-            <select id="b2Iu" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 font-mono-num font-semibold text-slate-800 focus:border-orange-500 focus:bg-white focus:outline-none">
-              <option value="0.8">0.80 × Ir</option>
-              <option value="0.84">0.84 × Ir</option>
-              <option value="0.88">0.88 × Ir</option>
-              <option value="0.9">0.90 × Ir</option>
-              <option value="0.92">0.92 × Ir</option>
-              <option value="0.96">0.96 × Ir</option>
-              <option value="1.0" selected>1.00 × Ir</option>
-            </select>
-          </div>
-
-          <!-- TL -->
-          <div>
-            <label for="b2TL" class="block font-semibold text-slate-700 mb-1">長延時 TL (at Iu × 2)</label>
-            <select id="b2TL" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 font-mono-num font-semibold text-slate-800 focus:border-orange-500 focus:bg-white focus:outline-none">
-              <option value="12">12 s (at Iu×2)</option>
-              <option value="25">25 s (at Iu×2)</option>
-              <option value="50">50 s (at Iu×2)</option>
-              <option value="100">100 s (at Iu×2)</option>
-              <option value="150" selected>150 s (at Iu×2)</option>
-            </select>
-          </div>
-
-          <!-- Isd -->
-          <div>
-            <label for="b2Isd" class="block font-semibold text-slate-700 mb-1">短延時 Isd (× Ir)</label>
-            <select id="b2Isd" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 font-mono-num font-semibold text-slate-800 focus:border-orange-500 focus:bg-white focus:outline-none">
-              <option value="1.5">1.5 × Ir</option>
-              <option value="2">2.0 × Ir</option>
-              <option value="2.5">2.5 × Ir</option>
-              <option value="3">3.0 × Ir</option>
-              <option value="4">4.0 × Ir</option>
-              <option value="5">5.0 × Ir</option>
-              <option value="6">6.0 × Ir</option>
-              <option value="7">7.0 × Ir</option>
-              <option value="8">8.0 × Ir</option>
-              <option value="9">9.0 × Ir</option>
-              <option value="10" selected>10.0 × Ir</option>
-            </select>
-          </div>
-
-          <!-- Tsd -->
-          <div>
-            <label for="b2Tsd" class="block font-semibold text-slate-700 mb-1">短延時時間 Tsd (s)</label>
-            <select id="b2Tsd" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 font-mono-num font-semibold text-slate-800 focus:border-orange-500 focus:bg-white focus:outline-none">
-              <option value="0.06">0.06 s (0.04~0.08s)</option>
-              <option value="0.1">0.10 s (100 ms)</option>
-              <option value="0.2">0.20 s (200 ms)</option>
-              <option value="0.3">0.30 s (300 ms)</option>
-              <option value="0.4">0.40 s (400 ms)</option>
-              <option value="0.5" selected>0.50 s (500 ms)</option>
-            </select>
-          </div>
-
-          <!-- I2t mode -->
-          <div>
-            <label for="b2I2t" class="block font-semibold text-slate-700 mb-1">短延時特性 (Tsd 側)</label>
-            <select id="b2I2t" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 font-mono-num font-semibold text-slate-800 focus:border-orange-500 focus:bg-white focus:outline-none">
-              <option value="OFF" selected>I²t OFF (定時限)</option>
-              <option value="ON">I²t ON (反時限斜坡)</option>
-            </select>
-          </div>
-
-          <!-- Ii -->
-          <div class="col-span-2">
-            <label for="b2Ii" class="block font-semibold text-slate-700 mb-1">瞬時跳脫 Ii (× Ir, INST 側)</label>
-            <select id="b2Ii" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 font-mono-num font-semibold text-slate-800 focus:border-orange-500 focus:bg-white focus:outline-none">
-              <option value="2">2 × Ir</option>
-              <option value="4">4 × Ir</option>
-              <option value="6">6 × Ir</option>
-              <option value="8">8 × Ir</option>
-              <option value="10">10 × Ir</option>
-              <option value="12">12 × Ir</option>
-              <option value="14">14 × Ir</option>
-              <option value="16" selected>16 × Ir</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- 一次側即時換算值摘要 -->
-        <div id="b2CalcSummary" class="mt-2.5 bg-orange-50/70 border border-orange-100 rounded-lg p-2 font-mono-num text-[11px] text-orange-900 grid grid-cols-2 gap-x-2 gap-y-0.5">
-          <span>Ir = 1,600 A ｜ Iu = 1,600 A</span>
-          <span>啟動 1.15Iu = 1,840 A</span>
-          <span>Isd = 16,000 A (±15%)</span>
-          <span>Ii = 25,600 A (±15%)</span>
-        </div>
-      </section>
-
-      <!-- 卡片 3：地下室總開關 MPA — Siemens 3WN1871-1PS58-1JA6 (4000AT, Ver.6) -->
-      <section class="bg-white border border-emerald-200 rounded-xl p-3.5 shadow-sm">
-        <div class="flex items-center justify-between border-b border-slate-100 pb-2 mb-2.5">
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="w-3 h-3 rounded-full bg-emerald-600"></span>
-              <h2 class="text-sm font-bold text-slate-900">3. 地下室總開關 MPA — Siemens 3WN1871</h2>
-            </div>
-            <p class="text-[11px] text-slate-500 mt-0.5">3WN1871-1PS58-1JA6 (IN=4000A, Ver.6 azng, Tc=10s 固定)</p>
-          </div>
-          <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-mono-num text-xs font-bold border border-emerald-200">4000 AT</span>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2.5 text-xs">
-          <!-- Ir -->
-          <div>
-            <label for="b3Ir" class="block font-semibold text-slate-700 mb-1">長延時 Ir (× IN)</label>
-            <select id="b3Ir" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 font-mono-num font-semibold text-slate-800 focus:border-emerald-500 focus:bg-white focus:outline-none">
-              <option value="0.4">0.4 × IN (1,600 A)</option>
-              <option value="0.5">0.5 × IN (2,000 A)</option>
-              <option value="0.6">0.6 × IN (2,400 A)</option>
-              <option value="0.7">0.7 × IN (2,800 A)</option>
-              <option value="0.8" selected>0.8 × IN (3,200 A)</option>
-              <option value="0.9">0.9 × IN (3,600 A)</option>
-              <option value="1.0">1.0 × IN (4,000 A)</option>
-            </select>
-          </div>
-
-          <!-- Id -->
-          <div>
-            <label for="b3Id" class="block font-semibold text-slate-700 mb-1">短延時 Id (× Ir)</label>
-            <select id="b3Id" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 font-mono-num font-semibold text-slate-800 focus:border-emerald-500 focus:bg-white focus:outline-none">
-              <option value="2">2 × Ir</option>
-              <option value="3" selected>3 × Ir</option>
-              <option value="4">4 × Ir</option>
-              <option value="5">5 × Ir</option>
-              <option value="6">6 × Ir</option>
-              <option value="7">7 × Ir</option>
-              <option value="8">8 × Ir</option>
-              <option value="10">10 × Ir</option>
-              <option value="12">12 × Ir</option>
-            </select>
-          </div>
-
-          <!-- td -->
-          <div>
-            <label for="b3Td" class="block font-semibold text-slate-700 mb-1">短延時時間 td (ms)</label>
-            <select id="b3Td" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 font-mono-num font-semibold text-slate-800 focus:border-emerald-500 focus:bg-white focus:outline-none">
-              <option value="10" selected>10 ms (湧流帶 30~50ms)</option>
-              <option value="80">80 ms</option>
-              <option value="150">150 ms</option>
-              <option value="220">220 ms</option>
-              <option value="300">300 ms</option>
-              <option value="400">400 ms</option>
-              <option value="500">500 ms</option>
-            </select>
-          </div>
-
-          <!-- Ii -->
-          <div>
-            <label for="b3Ii" class="block font-semibold text-slate-700 mb-1">瞬時跳脫 Ii (× IN)</label>
-            <select id="b3Ii" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 font-mono-num font-semibold text-slate-800 focus:border-emerald-500 focus:bg-white focus:outline-none">
-              <option value="2">2 × IN (8,000 A)</option>
-              <option value="4">4 × IN (16,000 A)</option>
-              <option value="6">6 × IN (24,000 A)</option>
-              <option value="8">8 × IN (32,000 A)</option>
-              <option value="12">12 × IN (48,000 A)</option>
-              <option value="16">16 × IN (64,000 A)</option>
-              <option value="20" selected>20 × IN (80,000 A)</option>
-              <option value="999">∞ (停用瞬時段)</option>
-            </select>
-          </div>
-
-          <!-- Ig -->
-          <div>
-            <label for="b3Ig" class="block font-semibold text-purple-800 mb-1">接地保護 Ig (× IN)</label>
-            <select id="b3Ig" class="w-full rounded-lg border border-purple-200 bg-purple-50/40 px-2 py-1.5 font-mono-num font-semibold text-purple-900 focus:border-purple-500 focus:bg-white focus:outline-none">
-              <option value="0.2">0.2 × IN (800 A)</option>
-              <option value="0.3">0.3 × IN (1,200 A)</option>
-              <option value="0.4">0.4 × IN (1,600 A)</option>
-              <option value="0.5">0.5 × IN (2,000 A)</option>
-              <option value="0.6" selected>0.6 × IN (2,400 A)</option>
-              <option value="0.7">0.7 × IN (2,800 A)</option>
-              <option value="999">∞ (關閉接地保護)</option>
-            </select>
-          </div>
-
-          <!-- tg -->
-          <div>
-            <label for="b3Tg" class="block font-semibold text-purple-800 mb-1">接地時間 tg (ms)</label>
-            <select id="b3Tg" class="w-full rounded-lg border border-purple-200 bg-purple-50/40 px-2 py-1.5 font-mono-num font-semibold text-purple-900 focus:border-purple-500 focus:bg-white focus:outline-none">
-              <option value="100" selected>100 ms (+20ms弧光)</option>
-              <option value="250">250 ms (+20ms弧光)</option>
-              <option value="400">400 ms (+20ms弧光)</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- 一次側即時換算值摘要 -->
-        <div id="b3CalcSummary" class="mt-2.5 bg-emerald-50/70 border border-emerald-100 rounded-lg p-2 font-mono-num text-[11px] text-emerald-900 grid grid-cols-2 gap-x-2 gap-y-0.5">
-          <span>Ir = 3,200 A (Tc=10s@6Ir)</span>
-          <span>Id = 9,600 A (±15%)</span>
-          <span>Ii = 80,000 A (±15%)</span>
-          <span>Ig = 2,400 A / tg = 100ms</span>
-        </div>
-      </section>
-
-    </aside>
   </div>
-
-  <script>
-    /**
-     * ============================================================================
-     * 低壓系統保護協調曲線（TCC）精確數學模型與渲染引擎
-     * 依據三份原廠手冊建模：
-     * 1. Siemens FD-Frame (W1003611.pdf): p.3 磁跳脫表, p.4 UL489 (-20%/+30%), p.47 480V 限流總清除曲線
-     * 2. Mitsubishi AE-SW (ib63366g2212_e.pdf): E-23 Table 23 (WS1 1.15*Iu, TL at Iu*2 ±20%, Isd ±15%, Tsd ±20%), E-24 Note 2 (+20ms LCO)
-     * 3. Siemens 3WN1 (3WN1_3WS_Manual_en_01_97.pdf): p.17 Ver.6 azng (Tc=10s at 6*Ir), Fig.2/21 (td=10ms => 30~50ms), p.24/26 (+15ms 弧光, +10ms LCO), p.28 (+20ms 接地弧光)
-     * ============================================================================
-     */
-
-    // Siemens FD-Frame 225A 磁跳脫刻度對照表 (W1003611 p.3 225-250A 欄位)
-    const B1_MAG_AMPS = {
-      'LO': 1100,
-      '2': 1300,
-      '3': 1500,
-      '4': 1700,
-      '5': 1900,
-      '6': 2100,
-      '7': 2300,
-      'HI': 2500
-    };
-
-    // 全域模擬器狀態（啟動預設為「最新指定參數」+「CO 模式」）
-    const state = {
-      mode: 'CO', // 'CO' 或 'LCO'
-      faultCurrent: 15000,
-      showB1: true,
-      showB2: true,
-      showB3: true,
-      showIg: true,
-      hoverPos: null,
-      isDragging: false,
-
-      b1: {
-        in: 225,
-        magDial: 'LO'
-      },
-      b2: {
-        in: 1600,
-        irMult: 1.0,
-        iuMult: 1.0,
-        tl: 150,
-        isdMult: 10,
-        tsd: 0.5,
-        i2t: 'OFF',
-        iiMult: 16
-      },
-      b3: {
-        in: 4000,
-        irMult: 0.8,
-        tc: 10, // Version 6 固定 10s @ 6*Ir
-        idMult: 3,
-        tdMs: 10,
-        iiMult: 20,
-        igMult: 0.6,
-        tgMs: 100
-      }
-    };
-
-    // 雙對數座標範圍
-    const MIN_LOG_I = 2.0;        // 100 A
-    const MAX_LOG_I = 5.0;        // 100,000 A
-    const MIN_LOG_T = Math.log10(0.005); // 0.005 s (5 ms)
-    const MAX_LOG_T = 3.0;        // 1,000 s
-
-    const PAD = { top: 28, right: 28, bottom: 48, left: 64 };
-
-    const canvas = document.getElementById('tccCanvas');
-    const ctx = canvas.getContext('2d');
-    const wrapper = document.getElementById('canvasWrapper');
-
-    // 對數座標轉換輔助函式
-    function log10(x) {
-      return Math.log(x) / Math.LN10;
-    }
-    function currentToX(I, plotW) {
-      return PAD.left + ((log10(I) - MIN_LOG_I) / (MAX_LOG_I - MIN_LOG_I)) * plotW;
-    }
-    function timeToY(t, plotH) {
-      return PAD.top + (1 - (log10(t) - MIN_LOG_T) / (MAX_LOG_T - MIN_LOG_T)) * plotH;
-    }
-    function xToCurrent(x, plotW) {
-      const ratio = Math.max(0, Math.min(1, (x - PAD.left) / plotW));
-      return Math.pow(10, MIN_LOG_I + ratio * (MAX_LOG_I - MIN_LOG_I));
-    }
-    function yToTime(y, plotH) {
-      const ratio = Math.max(0, Math.min(1, 1 - (y - PAD.top) / plotH));
-      return Math.pow(10, MIN_LOG_T + ratio * (MAX_LOG_T - MIN_LOG_T));
-    }
-
-    /**
-     * 1. 計算 Siemens HFXD63B225 (225AT) 在電流 I 下的動作時間區間 [tMin, tMid, tMax]
-     *    依據 W1003611.pdf p.3, p.4, p.47
-     */
-    function evalB1Band(I) {
-      const In = state.b1.in; // 225A
-      const nomMag = B1_MAG_AMPS[state.b1.magDial];
-      // UL 489 不對稱公差帶 (-20% / +30%)
-      const magMin = nomMag * 0.80; // LO => 880A
-      const magMax = nomMag * 1.30; // LO => 1430A
-
-      // 熱動過載漸近啟動區 (UL489: 1.0*In 不跳, 約 1.15~1.35*In 開始進入曲線)
-      const thMinStart = In * 1.12; // ~252A
-      const thMaxStart = In * 1.35; // ~304A
-
-      if (I < thMinStart) return null;
-
-      // 480V/440V 總清除時間斜線 (W1003611 p.47: 10xIn=2250A -> 0.032s, 40xIn=9000A -> 0.0085s, 100xIn=22500A -> 0.0055s)
-      function clearingTime480V(cur) {
-        const mult = cur / In;
-        if (mult <= 10) return 0.032;
-        if (mult >= 100) return 0.0052;
-        // 在對數座標上由 (10, 0.032) 往 (40, 0.0085) 再往 (100, 0.0055) 限流下降
-        if (mult <= 40) {
-          const r = (log10(mult) - log10(10)) / (log10(40) - log10(10));
-          return Math.pow(10, log10(0.032) + r * (log10(0.0085) - log10(0.032)));
-        } else {
-          const r = (log10(mult) - log10(40)) / (log10(100) - log10(40));
-          return Math.pow(10, log10(0.0085) + r * (log10(0.0055) - log10(0.0085)));
-        }
-      }
-
-      // 熱動曲線公式錨定於 p.47 曲線：
-      // 2xIn (450A) => [45s, 110s], 3xIn (675A) => [16s, 38s]
-      const mult = I / In;
-      const tThMin = Math.min(1000, Math.max(0.035, 138 / (Math.pow(mult, 2.02) - 1.22)));
-      const tThMax = I < thMaxStart ? 1000 : Math.min(1000, Math.max(0.05, 335 / (Math.pow(mult, 2.0) - 1.75)));
-
-      const tClearMax = clearingTime480V(I);
-      const tClearMin = Math.max(0.004, tClearMax * 0.65);
-
-      // 磁跳脫轉折區間判斷
-      let tMin, tMax;
-      if (I < magMin) {
-        tMin = tThMin;
-        tMax = tThMax;
-      } else if (I < magMax) {
-        // 介於 -20% 與 +30% 之間：下界已進入瞬時磁跳脫，上界仍走熱動曲線
-        tMin = tClearMin;
-        tMax = tThMax;
-      } else {
-        // 超過 +30% 上界：上下界皆進入瞬時磁跳脫限流清除帶
-        tMin = tClearMin;
-        tMax = tClearMax;
-      }
-
-      const tMid = Math.sqrt(tMin * tMax);
-      return { tMin, tMid, tMax, zone: I >= nomMag ? '瞬時磁跳脫' : '熱動過載區' };
-    }
-
-    /**
-     * 2. 計算 Mitsubishi AE1600-SW (TYPE WS1, 1600AT) 動作時間區間
-     *    依據 ib63366g2212_e.pdf E-23 Table 23 & E-24 Note 2
-     */
-    function evalB2Band(I) {
-      const Ir = state.b2.in * state.b2.irMult;
-      const Iu = Ir * state.b2.iuMult;
-      const TL = state.b2.tl; // 定義於 I = Iu * 2 處
-      const IsdNom = Ir * state.b2.isdMult;
-      const IiNom = Ir * state.b2.iiMult;
-
-      // 手冊 E-23 Table 23:
-      // 1.05 * Iu 不動作，1.25 * Iu 保證動作，標稱啟動 1.15 * Iu
-      const pickupMin = Iu * 1.08;
-      const pickupNom = Iu * 1.15;
-      const pickupMax = Iu * 1.25;
-
-      if (I < pickupMin) return null;
-
-      // 短延時電流公差 ±15%
-      const isdMin = IsdNom * 0.85;
-      const isdMax = IsdNom * 1.15;
-
-      // 瞬時電流公差 ±15%
-      const iiMin = IiNom * 0.85;
-      const iiMax = IiNom * 1.15;
-
-      // 斷路器機械啟斷與滅弧時間 (~45ms) + LCO 冷啟動自供電延遲 (+20ms, 手冊 E-24 Note 2)
-      const mechArcAdder = 0.045;
-      const lcoAdder = state.mode === 'LCO' ? 0.020 : 0.0;
-
-      // 長延時反時限曲線：在 I = 2 * Iu 處精準通過 TL (±20% 時間公差)
-      // 公式：t = TL * ((2 / 1.15)^2 - 1) / ((I / 1.15Iu)^2 - 1)
-      const kNum = Math.pow(2 / 1.15, 2) - 1; // 2.02457
-      function ltdTime(cur, scaleFactor, basePickup) {
-        if (cur <= basePickup) return 1000;
-        const den = Math.pow(cur / basePickup, 2) - 1;
-        const val = (TL * scaleFactor * kNum) / den;
-        return Math.min(1000, Math.max(0.5, val));
-      }
-
-      // 短延時時間區間 (手冊 E-23: ±20%，若設 0.06s 則為 0.04~0.08s)
-      function stdTimeBand(cur) {
-        let baseMin, baseMax;
-        if (state.b2.tsd === 0.06) {
-          baseMin = 0.04;
-          baseMax = 0.08;
-        } else {
-          baseMin = state.b2.tsd * 0.80;
-          baseMax = state.b2.tsd * 1.20;
-        }
-
-        if (state.b2.i2t === 'ON') {
-          // I2t ON 斜坡：在 1.5 * Isd 處為基準（若電流小於 1.5*Isd 則向上傾斜，高於則壓平於 Tsd）
-          const refI = IsdNom * 1.5;
-          if (cur < refI) {
-            const mult = Math.pow(refI / cur, 2);
-            baseMin *= mult;
-            baseMax *= mult;
-          }
-        }
-        return {
-          min: baseMin + lcoAdder,
-          max: baseMax + mechArcAdder + lcoAdder
-        };
-      }
-
-      // 瞬時時間區間 (手冊 E-23 曲線底部 0.03s ~ 0.045s)
-      const instMin = 0.025 + lcoAdder;
-      const instMax = 0.045 + lcoAdder;
-
-      // 計算在電流 I 下的下界 (tMin) 與上界 (tMax)
-      let tMin, tMax, zone;
-
-      // 下界 (最快動作)
-      if (I >= iiMin) {
-        tMin = instMin;
-      } else if (I >= isdMin) {
-        tMin = Math.min(ltdTime(I, 0.80, pickupMin), stdTimeBand(I).min);
-      } else {
-        tMin = ltdTime(I, 0.80, pickupMin);
-      }
-
-      // 上界 (最慢總清除)
-      if (I >= iiMax) {
-        tMax = instMax;
-        zone = '瞬時跳脫 (Ii)';
-      } else if (I >= isdMax) {
-        tMax = Math.min(ltdTime(I, 1.20, pickupMax), stdTimeBand(I).max);
-        zone = state.b2.i2t === 'ON' ? '短延時 (I²t ON)' : '短延時 (定時限)';
-      } else if (I >= isdMin) {
-        // 處於 Isd ±15% 公差過渡帶：上界仍可能走長延時曲線
-        tMax = ltdTime(I, 1.20, pickupMax);
-        zone = '短延時公差過渡帶';
-      } else {
-        tMax = ltdTime(I, 1.20, pickupMax);
-        zone = '長延時過載區';
-      }
-
-      // 確保 tMax >= tMin
-      tMax = Math.max(tMin * 1.05, tMax);
-      const tMid = Math.sqrt(tMin * tMax);
-      return { tMin, tMid, tMax, zone };
-    }
-
-    /**
-     * 3. 計算 Siemens 3WN1871 Version 6 (4000AT) 動作時間區間
-     *    依據 3WN1_3WS_Manual_en_01_97.pdf p.17, p.24, Fig.2/21, Fig.2/23
-     */
-    function evalB3Band(I) {
-      const IN = state.b3.in; // 4000A
-      const Ir = IN * state.b3.irMult;
-      const Tc = state.b3.tc; // Version 6 固定 10s @ 6 * Ir
-      const IdNom = Ir * state.b3.idMult;
-      const IiNom = state.b3.iiMult >= 900 ? Infinity : IN * state.b3.iiMult;
-
-      // 長延時啟動範圍 1.05 ~ 1.25 * Ir
-      const pickupMin = Ir * 1.05;
-      const pickupMax = Ir * 1.25;
-
-      if (I < pickupMin) return null;
-
-      // 短延時 Id 公差 ±15%
-      const idMin = IdNom * 0.85;
-      const idMax = IdNom * 1.15;
-
-      // 瞬時 Ii 公差 ±15%
-      const iiMin = IiNom === Infinity ? Infinity : IiNom * 0.85;
-      const iiMax = IiNom === Infinity ? Infinity : IiNom * 1.15;
-
-      // 手冊 p.24 & p.26 明文規定：
-      // - 總啟斷時間需加上約 +15 ms 電弧熄滅時間 (Arcing time)
-      // - 若為 LCO（剛閉合未預先激磁瞬間），動作時間延長 +10 ms
-      const arcAdder = 0.015;
-      const lcoAdder = state.mode === 'LCO' ? 0.010 : 0.0;
-
-      // 長延時反時限曲線：在 6 * Ir 處通過 Tc = 10s (公差 ±20%)
-      const kNum = Math.pow(6 / 1.15, 2) - 1; // 26.221
-      function ltdTime(cur, scaleFactor, basePickup) {
-        if (cur <= basePickup) return 1000;
-        const den = Math.pow(cur / basePickup, 2) - 1;
-        return Math.min(1000, Math.max(0.5, (Tc * scaleFactor * kNum) / den));
-      }
-
-      // 短延時時間區間 (手冊 Fig. 2/21)
-      let tdMin, tdMax;
-      if (state.b3.tdMs === 10) {
-        // 手冊 Fig. 2/21: td = 10ms (湧流不敏感檔位) 實際動作帶為 30ms ~ 50ms，上界再加 15ms 弧光
-        tdMin = 0.030 + lcoAdder;
-        tdMax = 0.050 + arcAdder + lcoAdder;
-      } else {
-        const tdSec = state.b3.tdMs / 1000;
-        tdMin = tdSec * 0.85 + lcoAdder;
-        tdMax = tdSec * 1.15 + arcAdder + lcoAdder;
-      }
-
-      // 瞬時時間區間 (手冊 Fig. 2/23: 0.02s ~ 0.035s + 15ms 弧光)
-      const instMin = 0.020 + lcoAdder;
-      const instMax = 0.035 + arcAdder + lcoAdder;
-
-      let tMin, tMax, zone;
-
-      // 下界
-      if (I >= iiMin) {
-        tMin = instMin;
-      } else if (I >= idMin) {
-        tMin = Math.min(ltdTime(I, 0.80, pickupMin), tdMin);
-      } else {
-        tMin = ltdTime(I, 0.80, pickupMin);
-      }
-
-      // 上界
-      if (I >= iiMax) {
-        tMax = instMax;
-        zone = '瞬時跳脫 (Ii)';
-      } else if (I >= idMax) {
-        tMax = Math.min(ltdTime(I, 1.20, pickupMax), tdMax);
-        zone = state.b3.tdMs === 10 ? '短延時湧流帶 (td=10ms)' : `短延時 (td=${state.b3.tdMs}ms)`;
-      } else if (I >= idMin) {
-        tMax = ltdTime(I, 1.20, pickupMax);
-        zone = '短延時公差過渡帶';
-      } else {
-        tMax = ltdTime(I, 1.20, pickupMax);
-        zone = '長延時過載區';
-      }
-
-      tMax = Math.max(tMin * 1.05, tMax);
-      const tMid = Math.sqrt(tMin * tMax);
-      return { tMin, tMid, tMax, zone };
-    }
-
-    /**
-     * 4. 計算 Siemens 3WN1 接地故障保護 (Ig / tg)
-     *    依據 3WN1_3WS_Manual_en_01_97.pdf p.28 Fig. 2/24 (+20ms 接地弧光時間)
-     */
-    function evalB3GroundBand(I) {
-      if (state.b3.igMult >= 900) return null;
-      const IgNom = state.b3.in * state.b3.igMult;
-      const igMin = IgNom * 0.85;
-      if (I < igMin) return null;
-
-      const tgSec = state.b3.tgMs / 1000;
-      const arcAdder = 0.020; // 手冊 p.28 規定接地保護加 20ms 弧光時間
-      const lcoAdder = state.mode === 'LCO' ? 0.010 : 0.0;
-
-      const tMin = tgSec * 0.85 + lcoAdder;
-      const tMax = tgSec * 1.15 + arcAdder + lcoAdder;
-      const tMid = Math.sqrt(tMin * tMax);
-      return { tMin, tMid, tMax, zone: '接地故障保護 (Ig)' };
-    }
-
-    // 格式化時間顯示
-    function fmtTime(t) {
-      if (t >= 100) return `${t.toFixed(0)} s`;
-      if (t >= 10) return `${t.toFixed(1)} s`;
-      if (t >= 1) return `${t.toFixed(2)} s`;
-      return `${t.toFixed(3)} s`;
-    }
-    function fmtBand(band) {
-      if (!band) return '不動作 (低於啟動門檻)';
-      return `${fmtTime(band.tMin)} ～ ${fmtTime(band.tMax)}`;
-    }
-
-    /**
-     * 更新右側各開關即時換算數據摘要
-     */
-    function updateControlSummaries() {
-      // B1 225A
-      const nomMag = B1_MAG_AMPS[state.b1.magDial];
-      const magLow = Math.round(nomMag * 0.80);
-      const magHigh = Math.round(nomMag * 1.30);
-      document.getElementById('b1CalcReadout').textContent =
-        `${magLow.toLocaleString()} A ～ ${magHigh.toLocaleString()} A (中心 ${nomMag.toLocaleString()} A)`;
-
-      // B2 1600A
-      const Ir2 = Math.round(state.b2.in * state.b2.irMult);
-      const Iu2 = Math.round(Ir2 * state.b2.iuMult);
-      const pick2 = Math.round(Iu2 * 1.15);
-      const Isd2 = Math.round(Ir2 * state.b2.isdMult);
-      const Ii2 = Math.round(Ir2 * state.b2.iiMult);
-      document.getElementById('b2CalcSummary').innerHTML = `
-        <span>Ir = ${Ir2.toLocaleString()} A ｜ Iu = ${Iu2.toLocaleString()} A</span>
-        <span>啟動 1.15Iu = ${pick2.toLocaleString()} A</span>
-        <span>Isd = ${Isd2.toLocaleString()} A (±15%)</span>
-        <span>Ii = ${Ii2.toLocaleString()} A (±15%)</span>
-      `;
-
-      // B3 4000A
-      const Ir3 = Math.round(state.b3.in * state.b3.irMult);
-      const Id3 = Math.round(Ir3 * state.b3.idMult);
-      const Ii3 = state.b3.iiMult >= 900 ? '∞ (停用)' : `${Math.round(state.b3.in * state.b3.iiMult).toLocaleString()} A`;
-      const Ig3 = state.b3.igMult >= 900 ? '∞ (關閉)' : `${Math.round(state.b3.in * state.b3.igMult).toLocaleString()} A / tg=${state.b3.tgMs}ms`;
-      document.getElementById('b3CalcSummary').innerHTML = `
-        <span>Ir = ${Ir3.toLocaleString()} A (Tc=10s@6Ir)</span>
-        <span>Id = ${Id3.toLocaleString()} A (±15%)</span>
-        <span>Ii = ${Ii3}</span>
-        <span>Ig = ${Ig3}</span>
-      `;
-    }
-
-    /**
-     * 更新故障電流即時判讀儀表板與協調級差診斷
-     */
-    function updateDiagnostics() {
-      const If = state.faultCurrent;
-      document.getElementById('faultInput').value = Math.round(If);
-      document.getElementById('faultKAtext').textContent = `(${(If / 1000).toFixed(2)} kA)`;
-      document.getElementById('dashFaultLabel').textContent = `If = ${Math.round(If).toLocaleString()} A`;
-      document.getElementById('dashModeLabel').textContent =
-        state.mode === 'CO' ? 'CO 模式 (運轉中故障)' : 'LCO 模式 (投入瞬間故障)';
-
-      const b1 = evalB1Band(If);
-      const b2 = evalB2Band(If);
-      const b3 = evalB3Band(If);
-
-      // 卡片 1
-      document.getElementById('d1Zone').textContent = b1 ? b1.zone : '未動作';
-      document.getElementById('d1Band').textContent = fmtBand(b1);
-      document.getElementById('d1Note').textContent = b1
-        ? (If >= B1_MAG_AMPS[state.b1.magDial] * 1.3 ? `480V/440V 限流總清除 (${Math.round(b1.tMin*1000)}~${Math.round(b1.tMax*1000)} ms)` : '處於熱動反時限或磁跳脫公差區')
-        : '低於 225A 熱動過載啟動電流';
-
-      // 卡片 2
-      document.getElementById('d2Zone').textContent = b2 ? b2.zone : '未動作';
-      document.getElementById('d2Band').textContent = fmtBand(b2);
-      const Isd2 = Math.round(state.b2.in * state.b2.irMult * state.b2.isdMult);
-      document.getElementById('d2Note').textContent = b2
-        ? `Isd=${Isd2.toLocaleString()}A, Tsd=${state.b2.tsd}s${state.mode === 'LCO' ? ' (+20ms LCO)' : ''}`
-        : `低於 1600A 啟動門檻 (${Math.round(state.b2.in * state.b2.irMult * state.b2.iuMult * 1.15).toLocaleString()}A)`;
-
-      // 卡片 3
-      document.getElementById('d3Zone').textContent = b3 ? b3.zone : '未動作';
-      document.getElementById('d3Band').textContent = fmtBand(b3);
-      const Id3 = Math.round(state.b3.in * state.b3.irMult * state.b3.idMult);
-      document.getElementById('d3Note').textContent = b3
-        ? `Id=${Id3.toLocaleString()}A, td=${state.b3.tdMs}ms (+15ms弧光${state.mode === 'LCO' ? '+10ms LCO' : ''})`
-        : `低於 4000A 啟動門檻 (${Math.round(state.b3.in * state.b3.irMult * 1.05).toLocaleString()}A)`;
-
-      // 協調級差診斷 (重點檢核 1600A 最大總清除時間 tMax 與 4000A 最小動作時間 tMin 之裕度 Δt)
-      const banner = document.getElementById('diagBanner');
-      const icon = document.getElementById('diagIcon');
-      const title = document.getElementById('diagTitle');
-      const desc = document.getElementById('diagDesc');
-      const badge = document.getElementById('diagMarginBadge');
-
-      if (b2 && b3) {
-        const marginSec = b3.tMin - b2.tMax;
-        const marginMs = Math.round(marginSec * 1000);
-        badge.textContent = `Δt = ${marginMs.toLocaleString()} ms`;
-
-        if (marginMs < 0) {
-          banner.className = 'rounded-xl border border-rose-300 bg-rose-50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2';
-          icon.textContent = '🚨';
-          title.className = 'text-xs font-bold text-rose-900';
-          title.textContent = `協調級差診斷：1600A 與 4000A 發生時間倒掛／重疊（Δt = ${marginMs.toLocaleString()} ms）`;
-          desc.className = 'text-xs text-rose-800 mt-0.5 leading-relaxed';
-          desc.textContent = `在 ${Math.round(If).toLocaleString()} A 下，4000A 最快動作時間 (${fmtTime(b3.tMin)}) 早於 1600A 最慢總清除時間 (${fmtTime(b2.tMax)})。若 225A 未能成功啟斷，4000A 必然搶先越級跳脫！`;
-          badge.className = 'text-sm font-bold text-rose-700';
-        } else if (marginMs < 100) {
-          banner.className = 'rounded-xl border border-amber-300 bg-amber-50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2';
-          icon.textContent = '⚠️';
-          title.className = 'text-xs font-bold text-amber-900';
-          title.textContent = `協調級差診斷：級差裕度不足（Δt = ${marginMs} ms < 100 ms 安全門檻）`;
-          desc.className = 'text-xs text-amber-800 mt-0.5 leading-relaxed';
-          desc.textContent = `1600A 最大清除時間 (${fmtTime(b2.tMax)}) 與 4000A 最小動作時間 (${fmtTime(b3.tMin)}) 之間僅差 ${marginMs} ms，高故障電流下仍有同時跳脫風險，建議拉大至 ≥ 120 ms。`;
-          badge.className = 'text-sm font-bold text-amber-700';
-        } else {
-          banner.className = 'rounded-xl border border-emerald-300 bg-emerald-50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2';
-          icon.textContent = '✅';
-          title.className = 'text-xs font-bold text-emerald-900';
-          title.textContent = `協調級差診斷：三級選擇性保護協調良好（Δt = +${marginMs} ms ≥ 100 ms）`;
-          desc.className = 'text-xs text-emerald-800 mt-0.5 leading-relaxed';
-          desc.textContent = `225A (${b1 ? fmtTime(b1.tMax) : '-'}) → 1600A (${fmtTime(b2.tMax)}) → 4000A (${fmtTime(b3.tMin)}) 階梯分明，下游可先完成消弧隔離，不會引起上游越級跳脫。`;
-          badge.className = 'text-sm font-bold text-emerald-700';
-        }
-      } else if (b1 && !b2 && !b3) {
-        banner.className = 'rounded-xl border border-emerald-300 bg-emerald-50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2';
-        icon.textContent = '✅';
-        title.className = 'text-xs font-bold text-emerald-900';
-        title.textContent = '協調級差診斷：僅最下游 225A 動作，中上游完全不受影響';
-        desc.className = 'text-xs text-emerald-800 mt-0.5 leading-relaxed';
-        desc.textContent = `故障電流 ${Math.round(If).toLocaleString()} A 低於 1600A 與 4000A 啟動門檻，由 SC盤 225A 單獨隔離故障。`;
-        badge.className = 'text-sm font-bold text-emerald-700';
-        badge.textContent = '選擇性 100%';
-      } else {
-        banner.className = 'rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2';
-        icon.textContent = 'ℹ️';
-        title.className = 'text-xs font-bold text-slate-800';
-        title.textContent = '協調級差診斷：目前電流位於正常運轉或低過載區間';
-        desc.className = 'text-xs text-slate-600 mt-0.5 leading-relaxed';
-        desc.textContent = '請將故障電流滑桿調高至 1,200 A ～ 45,000 A 區間，檢視短路故障下的跳脫時序與公差帶分離度。';
-        badge.className = 'text-sm font-bold text-slate-600';
-        badge.textContent = '正常區間';
-      }
-    }
-
-    /**
-     * 繪製雙對數 TCC 座標系、公差帶、中心特徵線與故障標線
-     */
-    function drawChart() {
-      const dpr = window.devicePixelRatio || 1;
-      const rect = wrapper.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0) return;
-
-      canvas.width = rect.width * dpr;
-      canvas.height = rect.height * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      const W = rect.width;
-      const H = rect.height;
-      const plotW = W - PAD.left - PAD.right;
-      const plotH = H - PAD.top - PAD.bottom;
-
-      // 白底與微灰繪圖框
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(PAD.left, PAD.top, plotW, plotH);
-
-      // 1. 繪製對數主副網格線
-      // X 軸：100 A ~ 100,000 A
-      const xMajorTicks = [100, 200, 300, 500, 1000, 2000, 3000, 5000, 10000, 20000, 30000, 50000, 100000];
-      for (let dec = 2; dec <= 5; dec++) {
-        for (let m = 1; m <= 9; m++) {
-          const val = m * Math.pow(10, dec);
-          if (val > 100000) break;
-          const x = currentToX(val, plotW);
-          ctx.beginPath();
-          ctx.moveTo(x, PAD.top);
-          ctx.lineTo(x, PAD.top + plotH);
-
-          if (m === 1) {
-            ctx.strokeStyle = '#cbd5e1';
-            ctx.lineWidth = 1.2;
-          } else if (xMajorTicks.includes(val)) {
-            ctx.strokeStyle = '#e2e8f0';
-            ctx.lineWidth = 0.9;
-          } else {
-            ctx.strokeStyle = '#f1f5f9';
-            ctx.lineWidth = 0.7;
-          }
-          ctx.stroke();
-
-          if (xMajorTicks.includes(val)) {
-            ctx.fillStyle = m === 1 ? '#1e293b' : '#64748b';
-            ctx.font = m === 1 ? '700 11px "JetBrains Mono", monospace' : '10px "JetBrains Mono", monospace';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'top';
-            const label = val >= 1000 ? `${val / 1000}k` : `${val}`;
-            ctx.fillText(label, x, PAD.top + plotH + 6);
-          }
-        }
-      }
-
-      // Y 軸：0.005 s ~ 1000 s
-      const yMajorTicks = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
-      for (let dec = -3; dec <= 3; dec++) {
-        for (let m = 1; m <= 9; m++) {
-          const val = Number((m * Math.pow(10, dec)).toPrecision(2));
-          if (val < 0.005 || val > 1000) continue;
-          const y = timeToY(val, plotH);
-          ctx.beginPath();
-          ctx.moveTo(PAD.left, y);
-          ctx.lineTo(PAD.left + plotW, y);
-
-          if (m === 1) {
-            ctx.strokeStyle = '#cbd5e1';
-            ctx.lineWidth = 1.2;
-          } else if (yMajorTicks.includes(val)) {
-            ctx.strokeStyle = '#e2e8f0';
-            ctx.lineWidth = 0.9;
-          } else {
-            ctx.strokeStyle = '#f1f5f9';
-            ctx.lineWidth = 0.7;
-          }
-          ctx.stroke();
-
-          if (yMajorTicks.includes(val)) {
-            ctx.fillStyle = m === 1 ? '#1e293b' : '#64748b';
-            ctx.font = m === 1 ? '700 11px "JetBrains Mono", monospace' : '10px "JetBrains Mono", monospace';
-            ctx.textAlign = 'right';
-            ctx.textBaseline = 'middle';
-            const label = val < 0.01 ? val.toFixed(3) : (val < 1 ? val.toFixed(2).replace(/0$/, '') : `${val}`);
-            ctx.fillText(label, PAD.left - 8, y);
-          }
-        }
-      }
-
-      // 外框邊線
-      ctx.strokeStyle = '#64748b';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(PAD.left, PAD.top, plotW, plotH);
-
-      // 軸標題
-      ctx.fillStyle = '#334155';
-      ctx.font = '700 12px "Noto Sans TC", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('一次側電流 Current (A) — 440V 系統基準', PAD.left + plotW / 2, H - 12);
-
-      ctx.save();
-      ctx.translate(16, PAD.top + plotH / 2);
-      ctx.rotate(-Math.PI / 2);
-      ctx.fillText('動作時間 Time (秒 / s)', 0, 0);
-      ctx.restore();
-
-      // 右上角模式水印標註
-      ctx.fillStyle = '#475569';
-      ctx.font = '600 11px "Noto Sans TC", sans-serif';
-      ctx.textAlign = 'right';
-      ctx.fillText(
-        state.mode === 'CO'
-          ? '曲線基準：CO 模式（閉合運轉已激磁）｜含原廠公差帶與弧光時間'
-          : '曲線基準：LCO 模式（冷啟動投入瞬間遇短路，下游疊加自供電延遲）',
-        PAD.left + plotW - 6,
-        PAD.top - 10
-      );
-
-      // 2. 繪製「公差帶 + 中心特徵線」通用函式
-      function renderToleranceBand(evalFn, fillRGBA, strokeColor, lineWidth = 2.2, dash = []) {
-        const samples = 600;
-        const upperPts = [];
-        const lowerPts = [];
-        const midPts = [];
-
-        for (let i = 0; i <= samples; i++) {
-          const logI = MIN_LOG_I + (i / samples) * (MAX_LOG_I - MIN_LOG_I);
-          const I = Math.pow(10, logI);
-          const res = evalFn(I);
-          if (res && res.tMax >= 0.005 && res.tMin <= 1000) {
-            const x = currentToX(I, plotW);
-            const yTop = Math.max(PAD.top, Math.min(PAD.top + plotH, timeToY(res.tMax, plotH)));
-            const yBot = Math.max(PAD.top, Math.min(PAD.top + plotH, timeToY(res.tMin, plotH)));
-            const yMid = Math.max(PAD.top, Math.min(PAD.top + plotH, timeToY(res.tMid, plotH)));
-            upperPts.push({ x, y: yTop });
-            lowerPts.push({ x, y: yBot });
-            midPts.push({ x, y: yMid });
-          }
-        }
-
-        if (upperPts.length < 2) return;
-
-        ctx.save();
-
-        // 填充半透明公差帶
-        ctx.beginPath();
-        ctx.moveTo(upperPts[0].x, upperPts[0].y);
-        for (let i = 1; i < upperPts.length; i++) {
-          ctx.lineTo(upperPts[i].x, upperPts[i].y);
-        }
-        for (let i = lowerPts.length - 1; i >= 0; i--) {
-          ctx.lineTo(lowerPts[i].x, lowerPts[i].y);
-        }
-        ctx.closePath();
-        ctx.fillStyle = fillRGBA;
-        ctx.fill();
-
-        // 上下邊界細線
-        ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = 1.0;
-        ctx.setLineDash([2, 2]);
-        ctx.beginPath();
-        ctx.moveTo(upperPts[0].x, upperPts[0].y);
-        for (let i = 1; i < upperPts.length; i++) ctx.lineTo(upperPts[i].x, upperPts[i].y);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(lowerPts[0].x, lowerPts[0].y);
-        for (let i = 1; i < lowerPts.length; i++) ctx.lineTo(lowerPts[i].x, lowerPts[i].y);
-        ctx.stroke();
-
-        // 中心特徵實線 (或虛線)
-        ctx.setLineDash(dash);
-        ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = lineWidth;
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        ctx.moveTo(midPts[0].x, midPts[0].y);
-        for (let i = 1; i < midPts.length; i++) {
-          ctx.lineTo(midPts[i].x, midPts[i].y);
-        }
-        ctx.stroke();
-
-        ctx.restore();
-      }
-
-      // 依序繪製各保護曲線公差帶
-      if (state.showB1) {
-        renderToleranceBand(evalB1Band, 'rgba(37, 99, 235, 0.18)', '#1d4ed8', 2.4);
-      }
-      if (state.showB2) {
-        renderToleranceBand(evalB2Band, 'rgba(234, 88, 12, 0.18)', '#c2410c', 2.4);
-      }
-      if (state.showB3) {
-        renderToleranceBand(evalB3Band, 'rgba(5, 150, 105, 0.18)', '#047857', 2.5);
-      }
-      if (state.showIg && state.b3.igMult < 900) {
-        renderToleranceBand(evalB3GroundBand, 'rgba(147, 51, 234, 0.13)', '#7e22ce', 2.0, [6, 4]);
-      }
-
-      // 3. 繪製紅色垂直故障電流模擬標線
-      const fx = currentToX(state.faultCurrent, plotW);
-      ctx.save();
-      ctx.strokeStyle = '#dc2626';
-      ctx.lineWidth = 2.2;
-      ctx.setLineDash([6, 4]);
-      ctx.beginPath();
-      ctx.moveTo(fx, PAD.top);
-      ctx.lineTo(fx, PAD.top + plotH);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // 頂部紅色故障電流標籤牌
-      const fLabel = `故障 If = ${Math.round(state.faultCurrent).toLocaleString()} A`;
-      ctx.font = 'bold 11px "JetBrains Mono", monospace';
-      const fTagW = ctx.measureText(fLabel).width + 14;
-      const fTagX = Math.min(PAD.left + plotW - fTagW, Math.max(PAD.left, fx - fTagW / 2));
-      ctx.fillStyle = '#dc2626';
-      ctx.beginPath();
-      ctx.roundRect(fTagX, PAD.top + 5, fTagW, 20, 5);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(fLabel, fTagX + fTagW / 2, PAD.top + 15);
-
-      // 標示故障電流線與三條曲線的交點圓點與時間標籤
-      const activeMarkers = [];
-      if (state.showB1) activeMarkers.push({ band: evalB1Band(state.faultCurrent), color: '#1d4ed8', name: '225A' });
-      if (state.showB2) activeMarkers.push({ band: evalB2Band(state.faultCurrent), color: '#c2410c', name: '1600A' });
-      if (state.showB3) activeMarkers.push({ band: evalB3Band(state.faultCurrent), color: '#047857', name: '4000A' });
-
-      activeMarkers.forEach(m => {
-        if (m.band && m.band.tMid >= 0.005 && m.band.tMid <= 1000) {
-          const yTop = timeToY(Math.min(1000, m.band.tMax), plotH);
-          const yBot = timeToY(Math.max(0.005, m.band.tMin), plotH);
-          const yMid = timeToY(m.band.tMid, plotH);
-
-          // 交點公差垂直粗線段
-          ctx.strokeStyle = m.color;
-          ctx.lineWidth = 4;
-          ctx.beginPath();
-          ctx.moveTo(fx, yTop);
-          ctx.lineTo(fx, yBot);
-          ctx.stroke();
-
-          // 中心白芯圓點
-          ctx.beginPath();
-          ctx.arc(fx, yMid, 4.5, 0, Math.PI * 2);
-          ctx.fillStyle = '#ffffff';
-          ctx.fill();
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = m.color;
-          ctx.stroke();
-
-          // 時間標籤
-          const isRightEdge = fx > PAD.left + plotW - 115;
-          ctx.fillStyle = m.color;
-          ctx.font = 'bold 10px "JetBrains Mono", monospace';
-          ctx.textAlign = isRightEdge ? 'right' : 'left';
-          const textX = fx + (isRightEdge ? -8 : 8);
-          ctx.fillText(`${m.name}: ${fmtTime(m.band.tMin)}~${fmtTime(m.band.tMax)}`, textX, yMid - 6);
-        }
-      });
-
-      ctx.restore();
-
-      // 4. 滑鼠懸停十字準線
-      if (state.hoverPos) {
-        const { x, y } = state.hoverPos;
-        if (x >= PAD.left && x <= PAD.left + plotW && y >= PAD.top && y <= PAD.top + plotH) {
-          ctx.save();
-          ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
-          ctx.lineWidth = 1;
-          ctx.setLineDash([3, 3]);
-          ctx.beginPath();
-          ctx.moveTo(x, PAD.top);
-          ctx.lineTo(x, PAD.top + plotH);
-          ctx.moveTo(PAD.left, y);
-          ctx.lineTo(PAD.left + plotW, y);
-          ctx.stroke();
-          ctx.restore();
-        }
-      }
-    }
-
-    /**
-     * 統一刷新 UI 與曲線
-     */
-    function refreshAll() {
-      updateControlSummaries();
-      updateDiagnostics();
-      drawChart();
-    }
-
-    /**
-     * 套用預設參數組并同步表單元素
-     */
-    function applyPreset(cfg) {
-      state.b1.magDial = cfg.b1MagDial;
-      document.getElementById('b1MagDial').value = cfg.b1MagDial;
-
-      state.b2.irMult = cfg.b2Ir;
-      state.b2.iuMult = cfg.b2Iu;
-      state.b2.tl = cfg.b2TL;
-      state.b2.isdMult = cfg.b2Isd;
-      state.b2.tsd = cfg.b2Tsd;
-      state.b2.i2t = cfg.b2I2t;
-      state.b2.iiMult = cfg.b2Ii;
-
-      document.getElementById('b2Ir').value = cfg.b2Ir;
-      document.getElementById('b2Iu').value = cfg.b2Iu;
-      document.getElementById('b2TL').value = cfg.b2TL;
-      document.getElementById('b2Isd').value = cfg.b2Isd;
-      document.getElementById('b2Tsd').value = cfg.b2Tsd;
-      document.getElementById('b2I2t').value = cfg.b2I2t;
-      document.getElementById('b2Ii').value = cfg.b2Ii;
-
-      state.b3.irMult = cfg.b3Ir;
-      state.b3.idMult = cfg.b3Id;
-      state.b3.tdMs = cfg.b3Td;
-      state.b3.iiMult = cfg.b3Ii;
-      state.b3.igMult = cfg.b3Ig;
-      state.b3.tgMs = cfg.b3Tg;
-
-      document.getElementById('b3Ir').value = cfg.b3Ir;
-      document.getElementById('b3Id').value = cfg.b3Id;
-      document.getElementById('b3Td').value = cfg.b3Td;
-      document.getElementById('b3Ii').value = cfg.b3Ii;
-      document.getElementById('b3Ig').value = cfg.b3Ig;
-      document.getElementById('b3Tg').value = cfg.b3Tg;
-
-      refreshAll();
-    }
-
-    /**
-     * 切換 CO / LCO 模式
-     */
-    function setMode(newMode) {
-      state.mode = newMode;
-      const btnCO = document.getElementById('btnModeCO');
-      const btnLCO = document.getElementById('btnModeLCO');
-      const tag = document.getElementById('modeIndicatorTag');
-
-      if (newMode === 'CO') {
-        btnCO.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition bg-blue-600 text-white shadow-sm';
-        btnLCO.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900';
-        tag.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200';
-        tag.textContent = '目前模式：CO（標準閉合狀態）';
-      } else {
-        btnLCO.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition bg-amber-600 text-white shadow-sm';
-        btnCO.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900';
-        tag.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300';
-        tag.textContent = '目前模式：LCO（投入瞬間故障，下游冷啟動延遲）';
-      }
-      refreshAll();
-    }
-
-    /**
-     * 匯出含完整圖例與參數資訊的高解析 PNG 圖檔
-     */
-    function exportHighResPNG() {
-      const exportCanvas = document.createElement('canvas');
-      const scale = 2;
-      const w = 1280;
-      const h = 820;
-      exportCanvas.width = w * scale;
-      exportCanvas.height = h * scale;
-      const ectx = exportCanvas.getContext('2d');
-      ectx.scale(scale, scale);
-
-      // 背景
-      ectx.fillStyle = '#ffffff';
-      ectx.fillRect(0, 0, w, h);
-
-      // 頂部標題區塊
-      ectx.fillStyle = '#0f172a';
-      ectx.font = 'bold 18px "Noto Sans TC", sans-serif';
-      ectx.fillText('低壓電力系統保護協調曲線（TCC）分析報告圖 — 440V 3Φ3W', 24, 32);
-
-      ectx.fillStyle = '#475569';
-      ectx.font = '12px "Noto Sans TC", sans-serif';
-      ectx.fillText(
-        `模擬狀態：${state.mode === 'CO' ? 'CO（閉合運轉中故障）' : 'LCO（投入瞬間遇短路）'} ｜ 模擬故障電流 If = ${Math.round(state.faultCurrent).toLocaleString()} A (${(state.faultCurrent/1000).toFixed(2)} kA)`,
-        24,
-        54
-      );
-
-      // 參數摘要列
-      ectx.fillStyle = '#f8fafc';
-      ectx.strokeStyle = '#cbd5e1';
-      ectx.lineWidth = 1;
-      ectx.fillRect(24, 66, w - 48, 56);
-      ectx.strokeRect(24, 66, w - 48, 56);
-
-      ectx.font = 'bold 11px "JetBrains Mono", monospace';
-      ectx.fillStyle = '#1d4ed8';
-      ectx.fillText(`① 225A HFXD63B225: 磁跳脫=${state.b1.magDial} (${B1_MAG_AMPS[state.b1.magDial]}A, -20%/+30%)`, 36, 86);
-
-      const Ir2 = Math.round(state.b2.in * state.b2.irMult);
-      const Iu2 = Math.round(Ir2 * state.b2.iuMult);
-      ectx.fillStyle = '#c2410c';
-      ectx.fillText(`② 1600A AE1600-SW (WS1): Ir=${Ir2}A, Iu=${Iu2}A, TL=${state.b2.tl}s(@2Iu), Isd=${state.b2.isdMult}x(${Ir2*state.b2.isdMult}A), Tsd=${state.b2.tsd}s(${state.b2.i2t}), Ii=${state.b2.iiMult}x(${Ir2*state.b2.iiMult}A)`, 36, 108);
-
-      const Ir3 = Math.round(state.b3.in * state.b3.irMult);
-      ectx.fillStyle = '#047857';
-      ectx.fillText(`③ 4000A 3WN1871 (Ver.6): Ir=${Ir3}A, Tc=10s(@6Ir), Id=${state.b3.idMult}x(${Ir3*state.b3.idMult}A), td=${state.b3.tdMs}ms, Ii=${state.b3.iiMult>=900?'∞':state.b3.iiMult+'x'}, Ig=${state.b3.igMult>=900?'∞':state.b3.igMult+'x'}/tg=${state.b3.tgMs}ms`, 540, 86);
-
-      // 將主畫布繪製到匯出畫布下方
-      ectx.drawImage(canvas, 24, 134, w - 48, h - 154);
-
-      const link = document.createElement('a');
-      link.download = `TCC_保護協調曲線_${state.mode}_${Math.round(state.faultCurrent)}A.png`;
-      link.href = exportCanvas.toDataURL('image/png');
-      link.click();
-    }
-
-    /**
-     * 綁定所有 DOM 事件
-     */
-    function bindEvents() {
-      // CO / LCO 切換
-      document.getElementById('btnModeCO').addEventListener('click', () => setMode('CO'));
-      document.getElementById('btnModeLCO').addEventListener('click', () => setMode('LCO'));
-
-      // 預設按鈕 1：最新指定參數
-      document.getElementById('btnPresetNew').addEventListener('click', () => {
-        applyPreset({
-          b1MagDial: 'LO',
-          b2Ir: 1.0, b2Iu: 1.0, b2TL: 150, b2Isd: 10, b2Tsd: 0.5, b2I2t: 'OFF', b2Ii: 16,
-          b3Ir: 0.8, b3Id: 3, b3Td: 10, b3Ii: 20, b3Ig: 0.6, b3Tg: 100
-        });
-      });
-
-      // 預設按鈕 2：現場原始旋鈕照片值
-      document.getElementById('btnPresetField').addEventListener('click', () => {
-        applyPreset({
-          b1MagDial: 'LO',
-          b2Ir: 0.8, b2Iu: 1.0, b2TL: 12, b2Isd: 4, b2Tsd: 0.3, b2I2t: 'OFF', b2Ii: 14,
-          b3Ir: 0.8, b3Id: 3, b3Td: 220, b3Ii: 12, b3Ig: 0.2, b3Tg: 400
-        });
-      });
-
-      // 預設按鈕 3：建議最佳協調參數
-      document.getElementById('btnPresetBest').addEventListener('click', () => {
-        applyPreset({
-          b1MagDial: 'LO',
-          b2Ir: 0.8, b2Iu: 1.0, b2TL: 25, b2Isd: 4, b2Tsd: 0.1, b2I2t: 'OFF', b2Ii: 14,
-          b3Ir: 0.8, b3Id: 3, b3Td: 300, b3Ii: 12, b3Ig: 0.3, b3Tg: 250
-        });
-      });
-
-      // 匯出 PNG
-      document.getElementById('btnExportPNG').addEventListener('click', exportHighResPNG);
-
-      // 曲線顯示勾選框
-      document.getElementById('chkB1').addEventListener('change', (e) => { state.showB1 = e.target.checked; drawChart(); });
-      document.getElementById('chkB2').addEventListener('change', (e) => { state.showB2 = e.target.checked; drawChart(); });
-      document.getElementById('chkB3').addEventListener('change', (e) => { state.showB3 = e.target.checked; drawChart(); });
-      document.getElementById('chkIg').addEventListener('change', (e) => { state.showIg = e.target.checked; drawChart(); });
-
-      // 故障電流滑桿與數字輸入框雙向同步
-      const faultSlider = document.getElementById('faultSlider');
-      const faultInput = document.getElementById('faultInput');
-
-      faultSlider.addEventListener('input', (e) => {
-        state.faultCurrent = Math.pow(10, parseFloat(e.target.value));
-        refreshAll();
-      });
-
-      faultInput.addEventListener('change', (e) => {
-        let val = parseFloat(e.target.value);
-        if (isNaN(val)) val = 15000;
-        val = Math.max(500, Math.min(65000, val));
-        state.faultCurrent = val;
-        faultSlider.value = log10(val).toFixed(5);
-        refreshAll();
-      });
-
-      document.querySelectorAll('.fault-quick-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const val = parseFloat(btn.dataset.val);
-          state.faultCurrent = val;
-          faultSlider.value = log10(val).toFixed(5);
-          refreshAll();
-        });
-      });
-
-      // 開關 1 控制項
-      document.getElementById('b1MagDial').addEventListener('change', (e) => {
-        state.b1.magDial = e.target.value;
-        refreshAll();
-      });
-
-      // 開關 2 控制項
-      document.getElementById('b2Ir').addEventListener('change', (e) => { state.b2.irMult = parseFloat(e.target.value); refreshAll(); });
-      document.getElementById('b2Iu').addEventListener('change', (e) => { state.b2.iuMult = parseFloat(e.target.value); refreshAll(); });
-      document.getElementById('b2TL').addEventListener('change', (e) => { state.b2.tl = parseFloat(e.target.value); refreshAll(); });
-      document.getElementById('b2Isd').addEventListener('change', (e) => { state.b2.isdMult = parseFloat(e.target.value); refreshAll(); });
-      document.getElementById('b2Tsd').addEventListener('change', (e) => { state.b2.tsd = parseFloat(e.target.value); refreshAll(); });
-      document.getElementById('b2I2t').addEventListener('change', (e) => { state.b2.i2t = e.target.value; refreshAll(); });
-      document.getElementById('b2Ii').addEventListener('change', (e) => { state.b2.iiMult = parseFloat(e.target.value); refreshAll(); });
-
-      // 開關 3 控制項
-      document.getElementById('b3Ir').addEventListener('change', (e) => { state.b3.irMult = parseFloat(e.target.value); refreshAll(); });
-      document.getElementById('b3Id').addEventListener('change', (e) => { state.b3.idMult = parseFloat(e.target.value); refreshAll(); });
-      document.getElementById('b3Td').addEventListener('change', (e) => { state.b3.tdMs = parseFloat(e.target.value); refreshAll(); });
-      document.getElementById('b3Ii').addEventListener('change', (e) => { state.b3.iiMult = parseFloat(e.target.value); refreshAll(); });
-      document.getElementById('b3Ig').addEventListener('change', (e) => { state.b3.igMult = parseFloat(e.target.value); refreshAll(); });
-      document.getElementById('b3Tg').addEventListener('change', (e) => { state.b3.tgMs = parseFloat(e.target.value); refreshAll(); });
-
-      // Canvas 滑鼠與觸控互動（點擊/拖曳設定故障電流 + 懸停讀數 Tooltip）
-      const tooltip = document.getElementById('hoverTooltip');
-
-      function handlePointer(clientX, clientY) {
-        const rect = wrapper.getBoundingClientRect();
-        const x = clientX - rect.left;
-        const y = clientY - rect.top;
-        const plotW = rect.width - PAD.left - PAD.right;
-        const plotH = rect.height - PAD.top - PAD.bottom;
-
-        state.hoverPos = { x, y };
-
-        if (state.isDragging) {
-          const clampedI = Math.max(500, Math.min(65000, xToCurrent(x, plotW)));
-          state.faultCurrent = clampedI;
-          faultSlider.value = log10(clampedI).toFixed(5);
-          updateDiagnostics();
-        }
-
-        if (x >= PAD.left && x <= PAD.left + plotW && y >= PAD.top && y <= PAD.top + plotH) {
-          const curI = xToCurrent(x, plotW);
-          const curT = yToTime(y, plotH);
-
-          document.getElementById('ttCoords').textContent = `${Math.round(curI).toLocaleString()} A @ ${fmtTime(curT)}`;
-          document.getElementById('ttB1').textContent = fmtBand(evalB1Band(curI));
-          document.getElementById('ttB2').textContent = fmtBand(evalB2Band(curI));
-          document.getElementById('ttB3').textContent = fmtBand(evalB3Band(curI));
-          document.getElementById('ttIg').textContent = fmtBand(evalB3GroundBand(curI));
-
-          tooltip.classList.remove('hidden');
-          const ttX = x + 16 > rect.width - 250 ? x - 245 : x + 16;
-          const ttY = y + 16 > rect.height - 125 ? y - 120 : y + 16;
-          tooltip.style.left = `${ttX}px`;
-          tooltip.style.top = `${ttY}px`;
-        } else {
-          tooltip.classList.add('hidden');
-        }
-
-        drawChart();
-      }
-
-      wrapper.addEventListener('mousedown', (e) => {
-        state.isDragging = true;
-        handlePointer(e.clientX, e.clientY);
-      });
-      window.addEventListener('mouseup', () => {
-        state.isDragging = false;
-      });
-      wrapper.addEventListener('mousemove', (e) => {
-        handlePointer(e.clientX, e.clientY);
-      });
-      wrapper.addEventListener('mouseleave', () => {
-        state.hoverPos = null;
-        tooltip.classList.add('hidden');
-        drawChart();
-      });
-
-      wrapper.addEventListener('touchstart', (e) => {
-        if (e.touches.length > 0) {
-          state.isDragging = true;
-          handlePointer(e.touches[0].clientX, e.touches[0].clientY);
-        }
-      }, { passive: true });
-      wrapper.addEventListener('touchmove', (e) => {
-        if (e.touches.length > 0) {
-          handlePointer(e.touches[0].clientX, e.touches[0].clientY);
-        }
-      }, { passive: true });
-      wrapper.addEventListener('touchend', () => {
-        state.isDragging = false;
-        state.hoverPos = null;
-        tooltip.classList.add('hidden');
-        drawChart();
-      });
-    }
-
-    window.addEventListener('resize', drawChart);
-
-    window.onload = function () {
-      bindEvents();
-      refreshAll();
-    };
-  </script>
+</header>
+
+<main class="flex-1 max-w-[1600px] w-full mx-auto p-4 grid grid-cols-1 xl:grid-cols-12 gap-4">
+  <section class="xl:col-span-8 flex flex-col gap-4">
+    <div class="card p-3.5 flex flex-col gap-3">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs font-bold text-slate-700">模擬故障電流:</span>
+          <span id="ifDisp" class="text-base font-bold text-rose-600 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-md tabular-nums"></span>
+          <span class="text-[11px] text-slate-400">(可在圖上左右拖曳)</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button data-amp="450" class="qa">450A</button>
+          <button data-amp="3200" class="qa">3.2kA</button>
+          <button data-amp="12000" class="qa">12kA</button>
+          <button data-amp="20000" class="qa">20kA</button>
+          <button data-amp="35000" class="qa">35kA</button>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="text-[11px] font-mono text-slate-400">100A</span>
+        <input id="slider" type="range" min="2" max="5" step="0.002" value="4.07918" class="w-full" />
+        <span class="text-[11px] font-mono text-slate-400">100kA</span>
+      </div>
+      <div id="diag" class="rounded-lg px-3.5 py-2.5 border text-xs"></div>
+    </div>
+
+    <div class="card p-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100 text-xs">
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="font-semibold text-emerald-700">■ 225A MCCB</span>
+          <span class="font-semibold text-sky-700">■ 1600A ACB</span>
+          <span class="font-semibold text-orange-700">■ 4000A ACB</span>
+          <label class="inline-flex items-center gap-1.5 font-semibold text-purple-700 cursor-pointer">
+            <input id="tgGround" type="checkbox" checked /> 4000A 接地 (Ig/tg)
+          </label>
+        </div>
+        <div class="text-[11px] text-slate-500">實線:CO 邊界 ｜ <span class="font-bold text-amber-700">粗虛線:延遲後上界</span></div>
+      </div>
+      <div class="relative w-full h-[520px] sm:h-[580px] bg-white rounded-lg overflow-hidden border border-slate-200">
+        <canvas id="cv" class="w-full h-full block cursor-ew-resize"></canvas>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3" id="cards"></div>
+  </section>
+
+  <aside class="xl:col-span-4 flex flex-col gap-4">
+    <div class="card p-3.5 border-l-4 border-l-emerald-500">
+      <div class="flex justify-between mb-2">
+        <div><h2 class="text-sm font-bold">1. SC盤電容器主開關 (225A)</h2>
+        <p class="text-[11px] text-slate-500">Siemens HFXD63B225 · 熱動固定 / 磁跳脫可調</p></div>
+        <span id="bd225" class="text-[11px] font-bold px-2 py-0.5 rounded h-fit"></span>
+      </div>
+      <label class="l">瞬時磁跳脫檔位 (MAG. ADJ.)</label>
+      <select id="s225">
+        <option value="1100">LO — 1,100 A (880~1,430)</option>
+        <option value="1300">2 — 1,300 A (1,040~1,690)</option>
+        <option value="1500">3 — 1,500 A (1,200~1,950)</option>
+        <option value="1700">4 — 1,700 A (1,360~2,210)</option>
+        <option value="1900">5 — 1,900 A (1,520~2,470)</option>
+        <option value="2100">6 — 2,100 A (1,680~2,730)</option>
+        <option value="2300">7 — 2,300 A (1,840~2,990)</option>
+        <option value="2500">HI — 2,500 A (2,000~3,250)</option>
+      </select>
+      <p class="text-[11px] text-slate-500 mt-1.5">UL 489 磁跳脫公差 −20%/+30%;熱動電磁式無電子延遲。熱動段為依手冊圖形目視擬合,非手冊數值。</p>
+    </div>
+
+    <div class="card p-3.5 border-l-4 border-l-sky-500">
+      <div class="flex justify-between mb-2">
+        <div><h2 class="text-sm font-bold">2. 1樓總開關 P1-2 (1600A)</h2>
+        <p class="text-[11px] text-slate-500">Mitsubishi AE1600-SW · WS1</p></div>
+        <span id="bd1600" class="text-[11px] font-bold px-2 py-0.5 rounded h-fit"></span>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="l">額定 Ir (×In)</label><select id="s16Ir"></select></div>
+        <div><label class="l">連續 Iu (×Ir)</label><select id="s16Iu"></select></div>
+        <div><label class="l">長延時 TL (at Iu×2)</label>
+          <select id="s16TL"><option>12</option><option>25</option><option>50</option><option>100</option><option>150</option></select></div>
+        <div><label class="l">短延時 Isd (×Ir)</label><select id="s16Isd"></select></div>
+        <div><label class="l">短延時時間 Tsd</label>
+          <select id="s16Tsd"><option value="0.06">0.06 s</option><option value="0.1">0.1 s</option><option value="0.2">0.2 s</option><option value="0.3">0.3 s</option><option value="0.4">0.4 s</option><option value="0.5">0.5 s</option></select></div>
+        <div><label class="l">Tsd 模式</label>
+          <select id="s16I2t"><option value="OFF">I²t OFF (定時限)</option><option value="ON">I²t ON (斜坡)</option></select></div>
+        <div class="col-span-2"><label class="l">瞬時 Ii (×Ir) [手冊刻度 2-4-6-8-10-12-16]</label>
+          <select id="s16Ii"><option value="2">2</option><option value="4">4</option><option value="6">6</option><option value="8">8</option><option value="10">10</option><option value="12">12</option><option value="16">16 (INST)</option></select></div>
+      </div>
+      <div id="sum1600" class="mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-600"></div>
+    </div>
+
+    <div class="card p-3.5 border-l-4 border-l-orange-500">
+      <div class="flex justify-between mb-2">
+        <div><h2 class="text-sm font-bold">3. 地下室總開關 MPA (4000A)</h2>
+        <p class="text-[11px] text-slate-500">Siemens 3WN1871 · <span class="text-amber-600 font-semibold">時間帶為估計,待核對手冊</span></p></div>
+        <span id="bd4000" class="text-[11px] font-bold px-2 py-0.5 rounded h-fit"></span>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="l">過載 Ir (×IN)</label><select id="s40Ir"></select></div>
+        <div><label class="l">短延時 Id (×Ir)</label>
+          <select id="s40Id"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>10</option><option>12</option></select></div>
+        <div><label class="l">短延時時間 td (ms)</label>
+          <select id="s40Td"><option>10</option><option>80</option><option>150</option><option>220</option><option>300</option><option>400</option><option>500</option></select></div>
+        <div><label class="l">瞬時 Ii (×IN)</label>
+          <select id="s40Ii"><option>2</option><option>4</option><option>6</option><option>8</option><option>12</option><option>16</option><option>20</option><option value="999">∞ 停用</option></select></div>
+        <div><label class="l">接地 Ig (×IN)</label>
+          <select id="s40Ig"><option>0.2</option><option>0.3</option><option>0.4</option><option>0.5</option><option>0.6</option><option>0.7</option><option value="999">∞ 停用</option></select></div>
+        <div><label class="l">接地時間 tg (ms)</label>
+          <select id="s40Tg"><option>100</option><option>250</option><option>400</option></select></div>
+      </div>
+      <div id="sum4000" class="mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-600"></div>
+    </div>
+
+    <div class="card p-3.5 bg-slate-800 text-slate-100 border-slate-700">
+      <h3 class="text-xs font-bold text-amber-400 mb-1.5">CO 與 LCO 定義與依據</h3>
+      <ul class="text-[11px] text-slate-300 space-y-1.5 list-disc pl-4 leading-relaxed">
+        <li><strong class="text-white">CO</strong>:斷路器已閉合,ETR 已激磁就緒,依標準曲線跳脫。</li>
+        <li><strong class="text-amber-300">LCO</strong>:無電投入遇短路,電子式脫扣器須由 CT 自供電喚醒,動作時間延後。
+          <div class="mt-1 pl-2 border-l-2 border-amber-500/60 text-slate-200">
+            • <strong>AE1600-SW (E-24 Note 2)</strong>:<u>未供應控制電源</u>時 Tsd、Ii 動作時間最多 +20 ms。<br/>
+            • <strong>3WN1871</strong>:+3~10 ms <span class="text-amber-300">(待對照原手冊 p.24~28)</span>。<br/>
+            • <strong>HFXD6 225A</strong>:熱動電磁式,+0 ms。
+          </div></li>
+      </ul>
+    </div>
+  </aside>
+</main>
+
+<style>
+  .sb{padding:.375rem .75rem;font-size:12px;font-weight:600;border-radius:.5rem;border:1px solid #cbd5e1;background:#fff;color:#334155}
+  .sb:hover{background:#f1f5f9}
+  .sb.on{background:#f59e0b;color:#fff;border-color:#d97706}
+  .qa{padding:.25rem .5rem;font-size:11px;border-radius:.25rem;background:#f1f5f9;border:1px solid #cbd5e1}
+  .qa:hover{background:#e2e8f0}
+</style>
+
+<script>
+const $ = id => document.getElementById(id);
+const state = {
+  scenario:'ALL_CO', I:12000, showGround:true,
+  d225:{in:225, mag:1100},
+  d1600:{in:1600, ir:1, iu:1, tl:150, isd:10, tsd:0.5, i2t:'OFF', ii:16},
+  d4000:{in:4000, ir:0.8, tc:10, id:3, td:10, ii:20, ig:0.6, tg:100}
+};
+const SC = {
+  ALL_CO:{desc:'三道開關皆已通電運轉 (CO),採標準公差與滅弧時間。',l225:0,l1600:0,l4000:0},
+  SC225_LCO:{desc:'225A 投入遇短路 (熱動電磁式,無額外延遲);上游維持 CO。',l225:1,l1600:0,l4000:0},
+  P1600_LCO:{desc:'1600A ETR 僅靠 CT 自供電 (E-24 Note 2),Tsd/Ii 最多 +20ms;上游 4000A 維持 CO 最快下界。',l225:0,l1600:1,l4000:0},
+  M4000_LCO:{desc:'4000A 投入遇短路,疊加 +3~10ms (數值待對照 3WN1 手冊)。',l225:0,l1600:0,l4000:1}
+};
+const INF = Infinity;
+const NOTRIP = r => ({trips:false,min:INF,max:INF,relayMax:INF,arc:0,lcoAdd:0,region:r});
+
+/* ---------- 225A ---------- */
+function clr480(m){
+  if(m<=6) return 0.042;
+  if(m<=40){const r=Math.log10(m/6)/Math.log10(40/6);return Math.pow(10,Math.log10(0.042)+r*(Math.log10(0.0085)-Math.log10(0.042)));}
+  const r=Math.min(1.5,Math.log10(m/40)/Math.log10(100/40));
+  return Math.max(0.0045,Math.pow(10,Math.log10(0.0085)+r*(Math.log10(0.0055)-Math.log10(0.0085))));
+}
+function eval225(I){
+  const m=I/state.d225.in;
+  if(m<=1.05) return NOTRIP('正常載流區 (不跳脫)');
+  const magMin=state.d225.mag*0.8, magMax=state.d225.mag*1.3;
+  const d=Math.pow(m,2.05)-1.05;
+  const tMin=Math.max(0.4,140/d), tMax=Math.max(0.9,340/d);
+  let min,max,region;
+  if(I<magMin){min=tMin;max=tMax;region='熱動過載反時限區 (依圖形目視擬合)';}
+  else if(I<=magMax){min=0.004;max=tMax;region='磁跳脫公差帶 (−20%/+30%)';}
+  else{min=0.004;max=clr480(m);region='瞬時磁跳脫限流區 (480V)';}
+  return {trips:true,min,max,relayMax:max,arc:0,lcoAdd:0,region};
+}
+
+/* ---------- 1600A WS1 ---------- */
+function eval1600(I,lco){
+  const d=state.d1600, Ir=d.in*d.ir, Iu=Ir*d.iu;
+  const Isd=Ir*d.isd, Ii=Ir*d.ii, arcT=0.040, pen=lco?0.020:0;
+  if(I<=1.05*Iu) return NOTRIP('正常載流區 (≤1.05×Iu)');
+  const mu=I/Iu;
+  const tC=(3*d.tl)/Math.max(0.08,mu*mu-1);   // 於 Iu×2 = TL
+  const lMin=tC*0.8, lMax=I<1.25*Iu?9999:tC*1.2;
+  let sMin,sMax;
+  if(d.i2t==='OFF'){sMin=d.tsd===0.06?0.04:d.tsd*0.8;sMax=d.tsd===0.06?0.08:d.tsd*1.2;}
+  else{
+    const ratio=(Isd*1.5)/Math.max(I,Isd*0.85);
+    const t=Math.max(d.tsd,Math.min(d.tsd*ratio*ratio,tC));
+    sMin=t*0.8;sMax=t*1.2;
+  }
+  const isdMin=Isd*0.85,isdMax=Isd*1.15,iiMin=Ii*0.85,iiMax=Ii*1.15;
+  let min,rMax,arc,add,region,note=null;
+  if(I<isdMin){min=lMin;rMax=lMax;arc=0;add=0;region=I<1.25*Iu?'長延時啟動公差帶 (1.05~1.25×Iu)':'長延時過載區 (LTD)';}
+  else if(I<isdMax){min=sMin;rMax=lMax;arc=arcT;add=pen;region='短延時啟動公差帶 (Isd ±15%)';}
+  else if(I<iiMin){min=sMin;rMax=sMax;arc=arcT;add=pen;region='短延時保護區 (STD, '+(d.i2t==='ON'?'I²t ON':'定時限')+')';}
+  else if(I<iiMax){min=0.015;rMax=sMax;arc=arcT;add=pen;region='瞬時啟動公差帶 (Ii ±15%)';}
+  else{min=0.015;rMax=0;arc=arcT;add=pen;region='瞬時跳脫區 (INST)';
+    note='瞬時區總清除上限 '+(arcT*1000)+'ms (手冊 Max breaking time)'+(add?' + 無控制電源 '+(add*1000)+'ms':'');}
+  return {trips:true,min,max:rMax+arc+add,relayMax:rMax,arc,lcoAdd:add,region,note};
+}
+
+/* ---------- 4000A (估計值,待核對) ---------- */
+function eval4000(I,lco){
+  const d=state.d4000, Ir=d.in*d.ir, Id=Ir*d.id;
+  const off=d.ii>=900, Ii=off?INF:d.in*d.ii;
+  const arcT=0.015, pMin=lco?0.003:0, pMax=lco?0.010:0;
+  if(I<=1.05*Ir) return NOTRIP('正常載流區 (≤1.05×Ir)');
+  const m=I/Ir;
+  const tC=(35*d.tc)/Math.max(0.12,m*m-1.1);
+  const lMin=tC*0.78, lMax=I<1.2*Ir?9999:tC*1.18;
+  let sMin,sMax;
+  if(d.td===10){sMin=0.025;sMax=0.035;}else{sMin=d.td/1000*0.92;sMax=d.td/1000*1.15;}
+  const idMin=Id*0.9,idMax=Id*1.1,iiMin=off?INF:Ii*0.85,iiMax=off?INF:Ii*1.15;
+  let min,rMax,arc,add,region;
+  if(I<idMin){min=lMin;rMax=lMax;arc=0;add=0;region=I<1.2*Ir?'長延時啟動公差帶 (1.05~1.20×Ir)':'長延時過載區 (a)';}
+  else if(I<idMax){min=sMin+pMin;rMax=lMax;arc=arcT;add=pMax;region='短延時啟動公差帶 (Id ±10%)';}
+  else if(I<iiMin){min=sMin+pMin;rMax=sMax;arc=arcT;add=pMax;region='短延時區 (z, td='+d.td+'ms)';}
+  else if(I<iiMax){min=0.018+pMin;rMax=sMax;arc=arcT;add=pMax;region='瞬時啟動公差帶 (Ii ±15%)';}
+  else{min=0.018+pMin;rMax=0.032;arc=arcT;add=pMax;region='瞬時跳脫區 (n)';}
+  return {trips:true,min,max:rMax+arc+add,relayMax:rMax,arc,lcoAdd:add,region};
+}
+function eval4000G(I,lco){
+  const d=state.d4000; if(d.ig>=900) return {trips:false};
+  const Ig=d.in*d.ig; if(I<Ig*0.9) return {trips:false};
+  const t={100:[0.115,0.175],250:[0.265,0.365],400:[0.415,0.545]}[d.tg];
+  return {trips:true,min:t[0]+(lco?0.003:0),max:I<Ig*1.1?20:t[1]+0.02+(lco?0.01:0)};
+}
+
+/* ---------- Canvas ---------- */
+const cv=$('cv'), ctx=cv.getContext('2d');
+const XMIN=100,XMAX=100000,YMIN=0.001,YMAX=1000;
+const PAD={top:28,right:28,bottom:44,left:58};
+const lx=(a,w)=>PAD.left+(Math.log10(a)-2)/3*w;
+const ilx=(px,w)=>Math.pow(10,2+Math.max(0,Math.min(1,(px-PAD.left)/w))*3);
+const ly=(s,h)=>{const c=Math.max(YMIN,Math.min(YMAX,s));return PAD.top+h-(Math.log10(c)+3)/6*h;};
+
+function samples(){
+  const set=new Set(),N=420;
+  for(let i=0;i<=N;i++) set.add(+Math.pow(10,2+i/N*3).toFixed(2));
+  const a=state.d1600,b=state.d4000,c=state.d225;
+  const Ir16=a.in*a.ir,Iu16=Ir16*a.iu,Ir40=b.in*b.ir;
+  [c.in*1.05,c.mag*.8,c.mag*1.3,1.05*Iu16,1.25*Iu16,Ir16*a.isd*.85,Ir16*a.isd*1.15,Ir16*a.ii*.85,Ir16*a.ii*1.15,
+   1.05*Ir40,1.2*Ir40,Ir40*b.id*.9,Ir40*b.id*1.1,b.in*b.ii*.85,b.in*b.ii*1.15,b.in*b.ig*.9,b.in*b.ig*1.1]
+  .forEach(v=>{if(v>XMIN&&v<XMAX){set.add(v*.998);set.add(v);set.add(v*1.002);}});
+  return [...set].sort((x,y)=>x-y);
+}
+
+function grid(W,H,w,h){
+  ctx.save();
+  for(let e=2;e<=5;e++)for(let m=1;m<=9;m++){
+    const v=Math.pow(10,e)*m; if(v>XMAX)break;
+    const x=lx(v,w);
+    ctx.beginPath();ctx.moveTo(x,PAD.top);ctx.lineTo(x,PAD.top+h);
+    ctx.strokeStyle=m===1?'#cbd5e1':'#f1f5f9';ctx.lineWidth=m===1?1.2:.8;ctx.stroke();
+    if(m===1||m===2||m===5){ctx.fillStyle='#475569';ctx.font='11px sans-serif';ctx.textAlign='center';ctx.textBaseline='alphabetic';
+      ctx.fillText(v>=1000?v/1000+'k':v,x,PAD.top+h+16);}
+  }
+  for(let e=-3;e<=3;e++)for(let m=1;m<=9;m++){
+    const v=Math.pow(10,e)*m; if(v>YMAX)break;
+    const y=ly(v,h);
+    ctx.beginPath();ctx.moveTo(PAD.left,y);ctx.lineTo(PAD.left+w,y);
+    ctx.strokeStyle=m===1?'#cbd5e1':'#f1f5f9';ctx.lineWidth=m===1?1.2:.8;ctx.stroke();
+    if(m===1||m===2||m===5){ctx.fillStyle='#475569';ctx.font='11px sans-serif';ctx.textAlign='right';ctx.textBaseline='middle';
+      ctx.fillText(v>=1?v+'s':String(+v.toPrecision(2)),PAD.left-8,y);}
+  }
+  ctx.strokeStyle='#94a3b8';ctx.lineWidth=1.2;ctx.strokeRect(PAD.left,PAD.top,w,h);
+  ctx.fillStyle='#1e293b';ctx.font='600 12px sans-serif';ctx.textAlign='center';ctx.textBaseline='alphabetic';
+  ctx.fillText('電流 Current (A)',PAD.left+w/2,H-8);
+  ctx.translate(15,PAD.top+h/2);ctx.rotate(-Math.PI/2);ctx.fillText('動作時間 Time (s)',0,0);
+  ctx.restore();
+}
+
+function pill(cx,cy,text,bg,fg,bd,w0){
+  ctx.save();ctx.font='600 10.5px sans-serif';
+  const tw=ctx.measureText(text).width,pw=tw+12,ph=18;
+  const rx=Math.max(PAD.left+4,Math.min(PAD.left+w0-pw-4,cx-pw/2)),ry=cy-ph/2;
+  ctx.fillStyle=bg;ctx.strokeStyle=bd;ctx.lineWidth=1;
+  ctx.beginPath();ctx.roundRect(rx,ry,pw,ph,4);ctx.fill();ctx.stroke();
+  ctx.fillStyle=fg;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,rx+pw/2,ry+ph/2);
+  ctx.restore();
+}
+
+// 先處理「不動作區」,再畫帶狀區:將連續動作點分段,避免跨越空區連線
+function band(amps,w,h,fCo,fAct,st){
+  const pts=[];
+  for(const a of amps){
+    const r=fAct(a); if(!r.trips) continue;
+    const c=fCo(a);
+    pts.push({x:lx(a,w),yMin:ly(r.min,h),yMax:ly(Math.min(r.max,YMAX),h),yCo:ly(Math.min(c.max,YMAX),h),a});
+  }
+  if(pts.length<2) return;
+  ctx.save();ctx.beginPath();ctx.rect(PAD.left,PAD.top,w,h);ctx.clip();
+  ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].yMax);
+  pts.forEach(p=>ctx.lineTo(p.x,p.yMax));
+  for(let i=pts.length-1;i>=0;i--) ctx.lineTo(pts[i].x,pts[i].yMin);
+  ctx.closePath();ctx.fillStyle=st.fill;ctx.fill();
+  const line=(key,col,lw,dash,alpha)=>{
+    ctx.beginPath();ctx.setLineDash(dash||[]);ctx.globalAlpha=alpha||1;
+    pts.forEach((p,i)=>i?ctx.lineTo(p.x,p[key]):ctx.moveTo(p.x,p[key]));
+    ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+  };
+  line('yMin',st.stroke,1.8);
+  if(st.lco){line('yCo',st.stroke,1.2,null,.65);line('yMax',st.lcoStroke,2.6,[6,4]);}
+  else line('yMax',st.stroke,2);
+  ctx.restore();
+}
+
+function groundCurve(amps,w,h,lco){
+  const pts=[];
+  for(const a of amps){const g=eval4000G(a,lco);if(g.trips)pts.push({x:lx(a,w),yMin:ly(g.min,h),yMax:ly(Math.min(g.max,20),h)});}
+  if(pts.length<2) return;
+  ctx.save();ctx.beginPath();ctx.rect(PAD.left,PAD.top,w,h);ctx.clip();
+  ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].yMax);
+  pts.forEach(p=>ctx.lineTo(p.x,p.yMax));
+  for(let i=pts.length-1;i>=0;i--) ctx.lineTo(pts[i].x,pts[i].yMin);
+  ctx.closePath();ctx.fillStyle='rgba(147,51,234,.12)';ctx.fill();
+  ctx.setLineDash([5,4]);ctx.strokeStyle='#7e22ce';ctx.lineWidth=1.6;
+  ['yMin','yMax'].forEach(k=>{ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p[k]):ctx.moveTo(p.x,p[k]));ctx.stroke();});
+  ctx.restore();
+}
+
+function render(){
+  const dpr=devicePixelRatio||1,r=cv.getBoundingClientRect();
+  if(!r.width) return;
+  cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const W=r.width,H=r.height,w=W-PAD.left-PAD.right,h=H-PAD.top-PAD.bottom;
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  grid(W,H,w,h);
+  const m=SC[state.scenario],amps=samples();
+  if(state.showGround&&state.d4000.ig<900) groundCurve(amps,w,h,m.l4000);
+  band(amps,w,h,I=>eval225(I),I=>eval225(I),{fill:'rgba(16,185,129,.2)',stroke:'#059669',lco:false});
+  band(amps,w,h,I=>eval1600(I,0),I=>eval1600(I,m.l1600),{fill:'rgba(2,132,199,.2)',stroke:'#0284c7',lcoStroke:'#b45309',lco:m.l1600});
+  band(amps,w,h,I=>eval4000(I,0),I=>eval4000(I,m.l4000),{fill:'rgba(234,88,12,.2)',stroke:'#ea580c',lcoStroke:'#b45309',lco:m.l4000});
+  // 標籤
+  const a=state.d1600,b=state.d4000;
+  pill(lx(380,w),ly(180,h),'225A MCCB','#ecfdf5','#047857','#10b981',w);
+  pill(lx(Math.max(2200,a.in*a.ir*2.1),w),ly(Math.min(450,a.tl*1.45),h),'1600A ACB'+(m.l1600?' (+20ms)':''),'#f0f9ff','#0369a1','#0284c7',w);
+  pill(lx(Math.max(5200,b.in*b.ir*2.2),w),ly(140,h),'4000A ACB'+(m.l4000?' (LCO)':''),'#fff7ed','#c2410c','#ea580c',w);
+  if(state.showGround&&b.ig<900) pill(lx(b.in*b.ig*1.35,w),ly(b.tg/1000*1.6,h),'4000A Ground','#faf5ff','#6b21a8','#a855f7',w);
+  // 故障線
+  const fx=lx(state.I,w);
+  ctx.save();ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(fx,PAD.top);ctx.lineTo(fx,PAD.top+h);
+  ctx.strokeStyle='#e11d48';ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);
+  pill(fx,PAD.top+12,state.I>=1000?`If = ${(state.I/1000).toFixed(2)} kA`:`If = ${Math.round(state.I)} A`,'#ffe4e6','#be123c','#f43f5e',w);
+  [[eval225(state.I),'#059669'],[eval1600(state.I,m.l1600),'#0284c7'],[eval4000(state.I,m.l4000),'#ea580c']].forEach(([r,c])=>{
+    if(r.trips&&r.max>=YMIN&&r.max<=YMAX){ctx.beginPath();ctx.arc(fx,ly(r.max,h),4.5,0,7);ctx.fillStyle=c;ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke();}
+  });
+  ctx.restore();
+}
+
+/* ---------- UI ---------- */
+const fmt=s=>!isFinite(s)||s>5000?'不跳脫':s<1?`${(s*1000).toFixed(1)} ms`:`${s.toFixed(2)} s`;
+function badge(id,lco,txt){const e=$(id);e.textContent=lco?txt:'CO 運轉中';e.className='text-[11px] font-bold px-2 py-0.5 rounded h-fit '+(lco?'b-lco':'b-co');}
+
+function diag(I,r225,r16,r40){
+  const box=$('diag');
+  const any=r225.trips||r16.trips||r40.trips;
+  if(!any){box.className='rounded-lg px-3.5 py-2.5 border text-xs bg-emerald-50 border-emerald-200 text-emerald-800';
+    box.innerHTML=`<strong>正常運轉區間:</strong>${Math.round(I).toLocaleString()} A 下三道開關皆不動作。`;return;}
+  const ov40=r40.trips&&r16.trips&&r40.min<=r16.max;
+  const ov16=r16.trips&&r225.trips&&r16.min<=r225.max;
+  const dt=(a,b)=>((a-b)*1000).toFixed(1);
+  if(ov40){box.className='rounded-lg px-3.5 py-2.5 border text-xs bg-rose-50 border-rose-300 text-rose-900';
+    box.innerHTML=`<strong class="text-rose-700">⚠️ 4000A 與 1600A 時間重疊(可能越級):</strong>4000A 最快 ${(r40.min*1000).toFixed(1)}ms ≤ 1600A 最慢 ${(r16.max*1000).toFixed(1)}ms,Δt = <strong>${dt(r40.min,r16.max)} ms</strong>。`;}
+  else if(ov16){box.className='rounded-lg px-3.5 py-2.5 border text-xs bg-amber-50 border-amber-300 text-amber-900';
+    box.innerHTML=`<strong class="text-amber-800">⚡ 1600A 與 225A 時間重疊:</strong>1600A 最快 ${(r16.min*1000).toFixed(1)}ms ≤ 225A 最慢 ${(r225.max*1000).toFixed(1)}ms,Δt = <strong>${dt(r16.min,r225.max)} ms</strong>。`;}
+  else{
+    let extra='';
+    if(r40.trips&&r16.trips) extra=`｜4000A 對 1600A 級差 +${dt(r40.min,r16.max)} ms`;
+    else if(r16.trips&&r225.trips) extra=`｜1600A 對 225A 級差 +${dt(r16.min,r225.max)} ms`;
+    const first=[['225A',r225],['1600A',r16],['4000A',r40]].filter(x=>x[1].trips).sort((a,b)=>a[1].min-b[1].min)[0];
+    box.className='rounded-lg px-3.5 py-2.5 border text-xs bg-emerald-50 border-emerald-300 text-emerald-900';
+    box.innerHTML=`<strong class="text-emerald-700">✅ 時間帶無重疊:</strong>${Math.round(I).toLocaleString()} A 下由 <strong>${first[0]}</strong> 最先動作 (${fmt(first[1].max)}) ${extra}。`;}
+}
+
+function cards(r225,r16,r40,m){
+  const items=[
+    {t:'1. 225A MCCB',c:'border-emerald-200',a:'text-emerald-700',l:m.l225,r:r225,n:'熱動電磁式 (CO = LCO)'},
+    {t:'2. 1600A ACB',c:'border-sky-200',a:'text-sky-700',l:m.l1600,r:r16,n:m.l1600?'含 40ms 滅弧 + 20ms 無控制電源':'含 40ms 滅弧'},
+    {t:'3. 4000A ACB',c:'border-orange-200',a:'text-orange-700',l:m.l4000,r:r40,n:'含 15ms 滅弧 (估計值,待核對)'}];
+  $('cards').innerHTML=items.map(it=>{
+    const r=it.r,bd=`<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${it.l?'b-lco':'b-co'}">${it.l?'LCO':'CO'}</span>`;
+    if(!r.trips) return `<div class="card p-3 border ${it.c}"><div class="flex justify-between mb-1"><span class="text-xs font-bold ${it.a}">${it.t}</span>${bd}</div><div class="text-sm font-bold text-slate-400 my-1">不動作</div><div class="text-[11px] text-slate-500">${r.region}</div></div>`;
+    const bk=r.note?r.note:(r.arc>0||r.lcoAdd>0)?`電驛上限 ${(r.relayMax*1000).toFixed(0)}ms + 滅弧 ${(r.arc*1000).toFixed(0)}ms + 延遲 ${(r.lcoAdd*1000).toFixed(0)}ms`:it.n;
+    return `<div class="card p-3 border ${it.c}"><div class="flex justify-between mb-1"><span class="text-xs font-bold ${it.a}">${it.t}</span>${bd}</div>
+      <div class="text-xs text-slate-500 mb-1">${r.region}</div>
+      <div class="grid grid-cols-2 gap-1.5 bg-slate-50 p-2 rounded border border-slate-100 text-xs">
+        <div><div class="text-[10px] text-slate-400">最快 (Min)</div><div class="font-bold">${fmt(r.min)}</div></div>
+        <div><div class="text-[10px] text-slate-400">最慢清除 (Max)</div><div class="font-bold ${it.l?'text-amber-700':''}">${fmt(r.max)}</div></div></div>
+      <div class="text-[10.5px] text-slate-500 mt-1.5">${bk}</div></div>`;}).join('');
+}
+
+function updateAll(){
+  const m=SC[state.scenario];
+  document.querySelectorAll('.sb').forEach(b=>b.classList.toggle('on',b.dataset.s===state.scenario));
+  $('scDesc').textContent=m.desc;
+  badge('bd225',m.l225,'LCO (+0ms)');badge('bd1600',m.l1600,'無控制電源 (+20ms)');badge('bd4000',m.l4000,'LCO (+3~10ms 待核對)');
+  const a=state.d1600,b=state.d4000;
+  const Ir=Math.round(a.in*a.ir),Iu=Math.round(Ir*a.iu);
+  $('sum1600').innerHTML=`一次側:<strong>Ir=${Ir}A</strong> · Iu=${Iu}A · <strong>Isd=${Math.round(Ir*a.isd).toLocaleString()}A</strong> (Tsd=${a.tsd}s) · <strong>Ii=${Math.round(Ir*a.ii).toLocaleString()}A</strong>`;
+  const Ir4=Math.round(b.in*b.ir);
+  $('sum4000').innerHTML=`一次側:<strong>Ir=${Ir4}A</strong> · Id=${Math.round(Ir4*b.id).toLocaleString()}A (td=${b.td}ms) · Ii=${b.ii>=900?'∞':(b.in*b.ii).toLocaleString()+'A'} · Ig=${b.ig>=900?'∞':(b.in*b.ig).toLocaleString()+'A'}`;
+  $('ifDisp').textContent=`${Math.round(state.I).toLocaleString()} A (${(state.I/1000).toFixed(2)} kA)`;
+  const r225=eval225(state.I),r16=eval1600(state.I,m.l1600),r40=eval4000(state.I,m.l4000);
+  diag(state.I,r225,r16,r40);cards(r225,r16,r40,m);render();
+}
+
+function fill(id,from,to,step,label,dec){
+  const s=$(id);
+  for(let v=from;v<=to+1e-6;v+=step){const o=document.createElement('option');o.value=v.toFixed(dec);o.textContent=label(v);s.appendChild(o);}
+}
+function sync(){
+  const a=state.d1600,b=state.d4000;
+  $('s225').value=state.d225.mag;
+  $('s16Ir').value=a.ir.toFixed(2);$('s16Iu').value=a.iu.toFixed(2);$('s16TL').value=a.tl;
+  $('s16Isd').value=a.isd;$('s16Tsd').value=a.tsd;$('s16I2t').value=a.i2t;$('s16Ii').value=a.ii;
+  $('s40Ir').value=b.ir.toFixed(2);$('s40Id').value=b.id;$('s40Td').value=b.td;
+  $('s40Ii').value=b.ii;$('s40Ig').value=b.ig;$('s40Tg').value=b.tg;
+}
+function bind(){
+  document.querySelectorAll('.sb').forEach(x=>x.onclick=()=>{state.scenario=x.dataset.s;updateAll();});
+  const sl=$('slider');
+  sl.oninput=()=>{state.I=Math.pow(10,+sl.value);updateAll();};
+  document.querySelectorAll('.qa').forEach(x=>x.onclick=()=>{state.I=+x.dataset.amp;sl.value=Math.log10(state.I);updateAll();});
+  let drag=false;
+  const mv=e=>{const r=cv.getBoundingClientRect();state.I=ilx(e.clientX-r.left,r.width-PAD.left-PAD.right);sl.value=Math.log10(state.I);updateAll();};
+  cv.onpointerdown=e=>{drag=true;cv.setPointerCapture(e.pointerId);mv(e);};
+  cv.onpointermove=e=>{if(drag)mv(e);};
+  cv.onpointerup=e=>{drag=false;cv.releasePointerCapture(e.pointerId);};
+  $('tgGround').onchange=e=>{state.showGround=e.target.checked;render();};
+  const on=(id,fn)=>$(id).onchange=e=>{fn(e.target.value);updateAll();};
+  on('s225',v=>state.d225.mag=+v);
+  on('s16Ir',v=>state.d1600.ir=+v);on('s16Iu',v=>state.d1600.iu=+v);on('s16TL',v=>state.d1600.tl=+v);
+  on('s16Isd',v=>state.d1600.isd=+v);on('s16Tsd',v=>state.d1600.tsd=+v);on('s16I2t',v=>state.d1600.i2t=v);on('s16Ii',v=>state.d1600.ii=+v);
+  on('s40Ir',v=>state.d4000.ir=+v);on('s40Id',v=>state.d4000.id=+v);on('s40Td',v=>state.d4000.td=+v);
+  on('s40Ii',v=>state.d4000.ii=+v);on('s40Ig',v=>state.d4000.ig=+v);on('s40Tg',v=>state.d4000.tg=+v);
+  const preset=(m,a,b)=>{state.d225.mag=m;Object.assign(state.d1600,a);Object.assign(state.d4000,b);sync();updateAll();};
+  $('p1').onclick=()=>preset(1100,{ir:1,iu:1,tl:150,isd:10,tsd:.5,i2t:'OFF',ii:16},{ir:.8,id:3,td:10,ii:20,ig:.6,tg:100});
+  // 現場值:手冊無 14 檔,原 14 改為 12(請依現場確認)
+  $('p2').onclick=()=>preset(1100,{ir:.8,iu:1,tl:12,isd:4,tsd:.3,i2t:'OFF',ii:12},{ir:.8,id:3,td:220?150:150,ii:12,ig:.2,tg:400});
+  $('p3').onclick=()=>preset(1100,{ir:.8,iu:1,tl:25,isd:4,tsd:.1,i2t:'OFF',ii:16},{ir:.8,id:4,td:300,ii:16,ig:.4,tg:400});
+  $('btnPng').onclick=()=>{const l=document.createElement('a');l.download=`TCC_${state.scenario}.png`;l.href=cv.toDataURL('image/png');l.click();};
+  addEventListener('resize',render);
+}
+window.onload=()=>{
+  fill('s16Ir',.5,1,.05,v=>`${v.toFixed(2)} × In (${Math.round(1600*v)}A)`,2);
+  fill('s16Iu',.8,1,.02,v=>`${v.toFixed(2)} × Ir`,2);
+  [1.5,2,2.5,3,4,5,6,7,8,9,10].forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v+' × Ir';$('s16Isd').appendChild(o);});
+  fill('s40Ir',.4,1,.05,v=>`${v.toFixed(2)} × IN (${Math.round(4000*v)}A)`,2);
+  sync();bind();updateAll();
+};
+</script>
 </body>
 </html>
